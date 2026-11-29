@@ -366,7 +366,7 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
     let v = store.get("pst_vid", ""); if (!v) { v = (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 24); store.set("pst_vid", v); }
     let s = null; try { s = JSON.parse(sessionStorage.getItem("pst_sid") || "null"); } catch {}
     if (!s || Date.now() - s.t > 30 * 60e3) s = { id: (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 24), utm: {} };
-    const q = new URLSearchParams(location.search); ["source", "medium", "campaign"].forEach(k => { if (q.get("utm_" + k)) s.utm[k] = q.get("utm_" + k).slice(0, 60); });
+    const q = new URLSearchParams(location.search); ["source", "medium", "campaign", "content"].forEach(k => { if (q.get("utm_" + k)) s.utm[k] = q.get("utm_" + k).slice(0, 60); });
     s.t = Date.now(); try { sessionStorage.setItem("pst_sid", JSON.stringify(s)); } catch {}
     return { v, s };
   }
@@ -378,11 +378,31 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
       if (ANALYTICS_OFF() || window.PST_DEMO || IS_BOT()) return;
       const { v, s } = ids(), w = innerWidth, ref = document.referrer ? new URL(document.referrer).host : "";
       const p = { visitor: v, session: s.id, event, path: location.pathname.split("/").pop() || "index.html", product_key: d.key || null, qty: d.qty ?? null, value: d.value ?? null, term: d.term || null,
-        ref_host: ref && ref !== location.host ? ref : null, utm_source: s.utm.source || null, utm_medium: s.utm.medium || null, utm_campaign: s.utm.campaign || null,
+        ref_host: ref && ref !== location.host ? ref : null, utm_source: s.utm.source || null, utm_medium: s.utm.medium || null, utm_campaign: s.utm.campaign || null, utm_content: s.utm.content || null,
         device: w < 700 ? "mobile" : w < 1100 ? "tablet" : "desktop", app: matchMedia("(display-mode: standalone)").matches || !!navigator.standalone };
       client().rpc("pst_track", { p }).then(() => {}, () => {});
     } catch {}
   }
+  // Nov 29 2026: partner hand-offs (PepHouse). The landing's UTM tags are kept 30 days so the order can be credited to the partner,
+  // and each step (landing, vial added or refused, code applied or refused) is logged for the owner's partner code report.
+  const ATTR_KEY = "ppu_attr", CODE_KEY = "ppu_pending_code";
+  function partnerAttr() { try { const a = JSON.parse(localStorage.getItem(ATTR_KEY) || "null"); return a && Date.now() - a.at < 30 * 864e5 ? a : {}; } catch { return {}; } }
+  (function keepAttr() { try { const q = new URLSearchParams(location.search); if (!q.get("utm_source")) return; const a = { at: Date.now() }; ["source", "medium", "campaign", "content"].forEach(k => { const v = q.get("utm_" + k); if (v) a[k] = v.slice(0, 60); }); localStorage.setItem(ATTR_KEY, JSON.stringify(a)); } catch {} })();
+  function logReferral(event, d = {}) {
+    try { if (IS_BOT()) return; const a = partnerAttr(), partner = String(d.partner || a.source || "").toLowerCase(); if (!/^[a-z0-9_-]{2,30}$/.test(partner)) return; const { v, s } = ids();
+      client().rpc("ppu_log_referral", { p: { partner, event, session: s.id, visitor: v, sku: d.sku || null, qty: d.qty ?? null, code: d.code || null, utm_source: a.source || null, utm_medium: a.medium || null, utm_campaign: a.campaign || null, utm_content: a.content || null } }).then(() => {}, () => {}); } catch {}
+  }
+  // ?code= / ?coupon= on any page: remember the code (applied in the bag once the shopper is signed in), then drop it from the address, keeping UTM tags
+  (function codeFromLink() {
+    try { const q = new URLSearchParams(location.search), c = String(q.get("code") || q.get("coupon") || "").trim().toUpperCase(); if (!c) return;
+      if (/^[A-Z0-9_-]{2,30}$/.test(c)) localStorage.setItem(CODE_KEY, JSON.stringify({ code: c, at: Date.now() }));
+      const u = new URL(location.href); u.searchParams.delete("code"); u.searchParams.delete("coupon"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch {}
+  })();
+  // a link inside the shop that keeps this visit's UTM tags (used when a partner link has to send the shopper somewhere else)
+  function withUtm(href) { try { const u = new URL(href, location.href); new URLSearchParams(location.search).forEach((v, k) => { if (/^utm_/.test(k)) u.searchParams.set(k, v); }); return u.href; } catch { return href; } }
+  document.addEventListener("DOMContentLoaded", () => { try { const q = new URLSearchParams(location.search); if (!q.get("utm_source") || document.body?.dataset.page === "partner") return; const k = "ppu_ref_land_" + q.get("utm_source"); if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); logReferral("landing", { partner: q.get("utm_source") }); } catch {} });
+  const pendingCode = { get() { try { const p = JSON.parse(localStorage.getItem(CODE_KEY) || "null"); return p && Date.now() - p.at < 14 * 864e5 ? p.code : ""; } catch { return ""; } }, clear() { try { localStorage.removeItem(CODE_KEY); } catch {} } };
   function addToCart(key, n = 1) { track("add_to_bag", { key, qty: n }); const c = readCart(), e = c.find(i => i.key === key); if (e) e.quantity += n; else c.push({ key, quantity: n }); writeCart(c); }
   function setQty(key, n) { n = Math.min(9999, Math.max(0, Math.floor(Number(n) || 0))); writeCart(readCart().map(i => i.key === key ? { ...i, quantity: n } : i).filter(i => i.quantity > 0)); }
   const count = () => readCart().reduce((s, i) => s + i.quantity, 0);
@@ -483,7 +503,7 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
     if (error) throw error;
     const r = data && typeof data === "object" ? data : {};
     if (!r.valid) throw new Error(r.message || "That code isn't valid for this account.");
-    return { id: r.discount_id, code: r.code, discount_type: r.discount_type, percent_off: Number(r.percent_off || 0), amount_off: Number(r.amount_off || 0) };
+    return { id: r.discount_id, code: r.code, discount_type: r.discount_type, percent_off: Number(r.percent_off || 0), amount_off: Number(r.amount_off || 0), free_shipping: r.free_shipping === true };
   }
   // payment-method savings: % of subtotal, never combined with a discount code (his rule)
   const payDiscount = (sub, method, code) => (code || !method?.pct ? 0 : round(sub * method.pct / 100));
@@ -551,8 +571,10 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
   const WS_WEST = ["WA", "OR", "CA", "NV", "ID", "MT", "WY", "UT", "CO", "AZ", "NM", "AK", "HI"];
   const WS_ZONES = { west: { rate: 20, days: "about 2 days", label: "West" }, east: { rate: 30, days: "about 3–4 days", label: "East" } };
   const isWholesale = p => !!p && (/wholesale/i.test(p.category || "") || /10-vial/i.test(p.strength || ""));
-  function shipQuote(products, state, sub, speed) { // products: array of product rows in the bag; speed: "standard" (default) | "express"
+  function shipQuote(products, state, sub, speed, freeShip) { // products: array of product rows in the bag; speed: "standard" (default) | "express"
     const st = stateCode(state || "");
+    // Nov 29 2026: a code with free_shipping (PEPHOUSE40) makes standard shipping free, wholesale kits included. Express still charges.
+    if (freeShip && speed !== "express") return { ship: 0, wholesale: products.some(isWholesale), speed: "standard", freeCode: true };
     if (products.some(isWholesale)) { const zone = WS_WEST.includes(st) ? "west" : "east", z = WS_ZONES[zone]; return { ship: z.rate, wholesale: true, zone, known: !!st, speed: "standard", ...z }; }
     if (speed === "express") return { ship: CFG.expressRate, wholesale: false, express: true, speed: "express" };
     return { ship: sub >= CFG.freeShip ? 0 : CFG.shipRate, wholesale: false, speed: "standard" };
@@ -708,7 +730,8 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     const priced = rows.map(r => ({ p: r.product, q: r.quantity, u: unitPrice(r.product), t: unitPrice(r.product) * r.quantity }));
     const sub = priced.reduce((s, i) => s + i.t, 0);
     const stQ = profile?.shipping_state || profile?.state || "";
-    const sq = delivery === "pickup" ? { ship: 0, speed: "standard" } : shipQuote(priced.map(i => i.p), stQ, sub, speed);
+    const sq = delivery === "pickup" ? { ship: 0, speed: "standard" } : shipQuote(priced.map(i => i.p), stQ, sub, speed, !!discount?.free_shipping);
+    const attr = partnerAttr(); // UTM tags from the landing that brought this shopper (kept 30 days)
     const ship = sq.ship, express = sq.speed === "express";
     await kitCfg(true); // price the kit with Jeff's current settings
     const kit = kitInfo(priced), kitDisc = kit.amount;
@@ -730,7 +753,8 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
       status: "pending", order_status: "pending", payment_status: "pending", payment_method: paymentLabel,
       payment_instructions_snapshot: null, payment_qr_image: null,
       shipping_service: express ? "express" : "standard",
-      customer_notes: [express ? `Delivery method: Shipping · EXPRESS ($${ship.toFixed(2)})` : `Delivery method: Shipping`, priced.some(i => isWholesale(i.p)) ? `Wholesale shipping: ${stQ || "state unknown"} · $${ship.toFixed(2)}` : "", kitDisc ? `Kit savings: ${kit.label} (−$${kitDisc.toFixed(2)})` : "", remindLines.length ? `Reorder reminder: ${remindLines.join("; ")}` : "", payDisc ? `Payment discount: ${payMethod.label} ${payMethod.pct}% (−$${payDisc.toFixed(2)})` : "", short.length ? `Backorder: ${short.join("; ")}` : "", notes].filter(Boolean).join("\n"),
+      utm_source: attr.source || null, utm_medium: attr.medium || null, utm_campaign: attr.campaign || null, utm_content: attr.content || null,
+      customer_notes: [express ? `Delivery method: Shipping · EXPRESS ($${ship.toFixed(2)})` : `Delivery method: Shipping`, sq.freeCode && discount?.code ? `Free shipping: code ${String(discount.code).toUpperCase()}` : "", priced.some(i => isWholesale(i.p)) ? `Wholesale shipping: ${stQ || "state unknown"} · $${ship.toFixed(2)}` : "", kitDisc ? `Kit savings: ${kit.label} (−$${kitDisc.toFixed(2)})` : "", remindLines.length ? `Reorder reminder: ${remindLines.join("; ")}` : "", payDisc ? `Payment discount: ${payMethod.label} ${payMethod.pct}% (−$${payDisc.toFixed(2)})` : "", short.length ? `Backorder: ${short.join("; ")}` : "", notes].filter(Boolean).join("\n"),
       subtotal: sub, discount: disc, subtotal_before_discount: sub, discount_amount: disc, discount_code_amount: codeDisc, ppu_code: codeDisc > 0 && discount?.code ? String(discount.code).trim() : null, vial_discount_amount: kitDisc, discount_percent: payDisc ? payMethod.pct : undefined, store_credit_applied: 0,
       shipping: ship, tax: 0, tax_rate: 0, tax_region: "", tax_jurisdiction: "", total, source: "website_inquiry", created_at: now, updated_at: now,
       ...(sendPepkeep ? { send_pepkeep: true, send_pepkeep_at: now } : {})
@@ -1298,12 +1322,25 @@ ${rows.length ? `<div class="mbl">${rows.map(r => `<div class="mbr${r.key === ad
         addToCart(key, Math.min(20, Math.max(1, Math.floor(Number(q) || 1)))); n++;
       }
       const u = new URL(location.href); u.searchParams.delete("add"); history.replaceState(null, "", u.pathname + u.search + u.hash);
-      if (n) document.addEventListener("DOMContentLoaded", () => { try { toast(`Added ${n} item${n === 1 ? "" : "s"} to your bag`); } catch {} });
+      const keys = raw.split(",").slice(0, 30).map(p => String(p.split(":")[0] || "").trim()).filter(k => /^[\w.+\- ]{1,60}$/.test(k));
+      // Nov 29 2026: check each key against the live shelf. A vial that isn't sold (or is sold out) comes back out of the bag with a plain
+      // message; if nothing could be added, the shopper goes to that product's page or the collection instead of an empty bag (UTM tags kept).
+      if (n) document.addEventListener("DOMContentLoaded", async () => {
+        try {
+          const all = await allProducts(), ok = [], bad = [];
+          for (const k of keys) { const p = all.find(x => x.product_key === k); (p && qty(p) > 0 ? ok : bad).push({ k, p }); }
+          bad.forEach(b => { setQty(b.k, 0); logReferral("sku_rejected", { sku: b.k }); });
+          ok.forEach(o => logReferral("sku_added", { sku: o.k, qty: (readCart().find(i => i.key === o.k) || {}).quantity }));
+          if (ok.length) toast(`Added ${ok.length} item${ok.length === 1 ? "" : "s"} to your bag${bad.length ? `. We couldn't add ${bad.length === 1 ? "one vial" : `${bad.length} vials`}.` : ""}`);
+          else if (bad.length) { toast("We couldn't add that vial. It isn't available right now."); setTimeout(() => { location.href = withUtm(bad[0].p ? productUrl(bad[0].p) : "catalog.html"); }, 1800); }
+        } catch { try { toast(`Added ${n} item${n === 1 ? "" : "s"} to your bag`); } catch {} }
+      });
     } catch { /* private mode or old browser: the shopper can still add items by hand */ }
   })();
   window.PST = { kitCfg, kitRules, kitText, isMerch, merchProducts, allProducts, shipQuote, isWholesale, WS_ZONES, giftLines, flipper, mountFlip, activePromotions, vialCanvas, US_STATES, stateCode, stateSelect, kitInfo, SMS_CONSENT, usPhone, fmtPhone, PREVIEW, lockScroll, CFG, FOCUS, REMIND, $, $$, esc, money, round, params, store, fmtDate, isStandalone, isIOS, client, getUser, getProfile, isAdmin, customerName, firstName,
     products, groups, cycles, suggestDays, myHistory, myProducts, isDone, handedOff, stageOf, vialLiquid, paidNotice, gIn, gBest, gMin, unitPrice, onSale, qty, stock, focuses, isBlend, titleParts, productUrl, coaHref, vial, cmpProduct,
     readCart, writeCart, addToCart, setQty, count, refreshCount, cartRows, reminders, setReminder,
     photo: () => VIAL_ON, vialStudio, bakeBottle, vialSig, vialColorName, LABEL_COLORS, track, validateDiscount, discountAmount, payDiscount, payLabel, OTHER_PAY, isOtherPay, backordersOn, creditBalance, freeVials, choiceRewards, paymentMethods, payCard, submitOrder, venmoLink, openAvailability,
+    partnerAttr, logReferral, pendingCode, withUtm,
     icon, toast, sheet, closeSheet, saved, isSaved, toggleSaved, heart, recordRecent, recent, badges, gkey, miniBag, addAndShow, openSearch, install, canPrompt, promptInstall, pushSupported, pushState, enablePush, disablePush, getPrefs, setPref, testPush, openInbox, refreshBell, notifyPanel, PREFS, emailPayload, postEmail };
 })();

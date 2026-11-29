@@ -724,3 +724,14 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 .msgcard{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.msgcard.new{border-left:4px solid var(--warn)}
 .msgcard header b{font-size:15px;margin-right:8px}.msgcard header small{display:block;margin-top:3px;color:var(--muted);font-size:12.5px}
 .msgbody{margin:10px 0;white-space:pre-wrap;font-size:14.5px;line-height:1.5}.msgact{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+/* Nov 29 2026: owner PepHouse partner code report */
+.pckpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.pckpi{background:var(--card,rgba(255,255,255,.04));border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:8px;padding:12px}
+.pckpi small{display:block;color:var(--muted,#9aa3b5);font-size:12px}.pckpi b{display:block;font-size:1.35rem;margin:2px 0}.pckpi span{font-size:12px;color:var(--muted,#9aa3b5)}
+.pckpi.warn{border-color:var(--bad,#e5484d)}.pckpi.warn b{color:var(--bad,#e5484d)}
+.pctab{width:100%;border-collapse:collapse;font-size:14px}.pctab th,.pctab td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line2,rgba(255,255,255,.1));vertical-align:top}
+.pctab th{font-size:12px;color:var(--muted,#9aa3b5);font-weight:600}.pctab td.bad{color:var(--bad,#e5484d)}
+.pcbar{display:block;height:4px;width:var(--w);background:var(--gold,#c9a54a);border-radius:2px;margin-bottom:3px;max-width:100%}
+.pcset label{display:block;margin:6px 0}.pcset input{width:90px;margin:0 4px}
+.gbox:has(.pctab){overflow-x:auto}
+.pctab button.linkish{background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
