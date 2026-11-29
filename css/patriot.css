@@ -718,3 +718,9 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 @media(max-width:400px){.gbact{grid-template-columns:repeat(2,minmax(0,1fr))}.gbbtn{flex-direction:row;min-height:48px}}
 /* 4-tab segmented control on phones */
 .oseg.four button{font-size:12.5px;white-space:normal;line-height:1.15;text-align:center}
+/* v128 Contact form + owner Messages */
+.cform{display:grid;gap:12px;margin:18px 0 10px}.cform .cf2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.cform .cf2{grid-template-columns:1fr}}
+.cform textarea{min-height:140px}.cf-hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
+.msgcard{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.msgcard.new{border-left:4px solid var(--warn)}
+.msgcard header b{font-size:15px;margin-right:8px}.msgcard header small{display:block;margin-top:3px;color:var(--muted);font-size:12.5px}
+.msgbody{margin:10px 0;white-space:pre-wrap;font-size:14.5px;line-height:1.5}.msgact{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}

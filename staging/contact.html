@@ -17,16 +17,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://aoovvhbjugmqevwvekku.supabase.co" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/pst-bl.css?v=511"><link rel="stylesheet" href="css/patriot.css?v=83">
+<link rel="stylesheet" href="css/pst-bl.css?v=511"><link rel="stylesheet" href="css/patriot.css?v=84">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script defer src="js/pst-seo-map.js"></script><script defer src="js/pst-core.js?v=558"></script>
+<script defer src="js/pst-seo-map.js"></script><script defer src="js/pst-core.js?v=559"></script><script defer src="js/ppu-contact.js?v=1"></script>
 </head>
 <body data-page="contact">
 <main id="main">
 <section class="wrap pad"><div class="prose"><span class="kick">Support</span><h1 class="serif">Contact us</h1>
 <p>For product questions, order support or general help, send us a message and our team will follow up.</p>
-<p><a class="btn primary" href="mailto:info@patriotpeptides-usa.com" style="text-decoration:none">Email info@patriotpeptides-usa.com</a></p>
-<div class="callout"><b>About an order?</b> Include your order number (it starts with PP-O). You can also see live status in <a href="account.html">My account</a>.</div>
+<form class="form cform" data-contact novalidate>
+<div class="cf2"><label>Your name<input name="name" autocomplete="name" maxlength="80" required></label><label>Email<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="160" required></label></div>
+<div class="cf2"><label>What's it about?<select name="topic"><option value="order">An order</option><option value="product">A product question</option><option value="partner">Partner / wholesale</option><option value="general" selected>Something else</option></select></label><label>Order number <span class="muted small">(optional)</span><input name="order_number" maxlength="20" placeholder="PP-O100123" autocapitalize="characters"></label></div>
+<label>Message<textarea name="message" rows="6" maxlength="4000" required placeholder="How can we help?"></textarea></label>
+<label class="cf-hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+<button class="btn primary" type="submit">Send message</button><p class="status" data-cmsg role="status" aria-live="polite"></p>
+</form>
+<p class="muted small">Prefer email? Write to <a href="mailto:info@patriotpeptides-usa.com">info@patriotpeptides-usa.com</a>.</p>
+<div class="callout"><b>About an order?</b> Pick "An order" and add your order number (it starts with PP-O). You can also see live status in <a href="account.html">My account</a>.</div>
 <div class="callout"><b>Bulk or lab quantities?</b> Use the <a href="bulk-request.html">bulk request form</a>.</div>
 <h2>Research use only</h2><p>Products are intended for laboratory research use only. Not for human consumption or diagnostic procedures.</p></div></section>
 </main>
