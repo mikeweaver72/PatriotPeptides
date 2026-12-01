@@ -787,3 +787,4 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 .lotcode{display:grid;grid-template-columns:1fr 160px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:14px}
 .lotnew{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.lotnew small{display:block;color:var(--muted)}
 @media (max-width:520px){.lotnew{grid-template-columns:1fr auto}.lotnew>div{grid-column:1/-1}.lot2{grid-template-columns:1fr}}
+.lottools{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.lottools .btn{flex:1 1 auto;width:auto}
