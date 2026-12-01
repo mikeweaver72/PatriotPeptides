@@ -769,4 +769,15 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 #poprint.pdfmode .ppsig i{display:block;border-bottom:1px solid #1A1F2E;height:26px;margin-bottom:4px}
 #poprint.pdfmode .ppsig small{color:#666}
 #poprint.pdfmode .ppf{display:flex;justify-content:space-between;margin-top:26px;padding-top:8px;border-top:2px solid #12266E;color:#777;font-size:9.5px}
-#poprint.pdfmode{position:fixed!important;left:-10000px!important;top:0!important;width:720px!important;background:#fff;padding:0}
+#poprint.pdfmode{position:fixed!important;left:-10000px!important;top:0!important;width:720px!important;background:#fff;padding:0}/* Dec 1 2026: owner Lots & labels */
+.lotbar{display:grid;grid-template-columns:1fr auto;gap:8px}.lotbar input,.lotbar select{width:100%}
+.lotc{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;background:var(--card,rgba(255,255,255,.03))}
+.lotc header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lotno{font-size:1.1rem;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.lotp{font-weight:600;margin:2px 0 4px}
+.lotc dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:4px 0 0;font-size:13.5px}.lotc dt{color:var(--muted)}.lotc dd{margin:0;overflow-wrap:anywhere}
+.lotact{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.lot2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lotset label,.osheet .lot2 label{display:block}.lotset input{width:100%}
+.lotcode{display:grid;grid-template-columns:1fr 160px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:14px}
+.lotnew{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.lotnew small{display:block;color:var(--muted)}
+@media (max-width:520px){.lotnew{grid-template-columns:1fr auto}.lotnew>div{grid-column:1/-1}.lot2{grid-template-columns:1fr}}

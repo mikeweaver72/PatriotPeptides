@@ -266,7 +266,9 @@ ${op.length ? `<div class="obar"><button class="btn primary wide" type="button" 
         if (!(await ask(`Receive ${ids.length === op.length ? "everything" : `${pick.length} line${pick.length === 1 ? "" : "s"}`} on ${po}?`, `${pick.map(r => `• ${esc(r.product_name)} — ${r.ordered_quantity} vial(s)`).join("<br>")}<br><br>Total: ${vials} vial(s) go on the shelf. Confirm only after they've been inspected and counted.`, `Receive ${vials} vials`))) return;
         const { data: d, error } = await P.client().rpc("receive_incoming_purchase_order_lines", { p_po_number: po, p_line_ids: ids });
         if (error) { fail(error.message); return; }
-        P.toast(`${po}: received ${d?.received_lines ?? ids.length} line(s), ${d?.received_vials ?? vials} vials`); then && then(); return;
+        P.toast(`${po}: received ${d?.received_lines ?? ids.length} line(s), ${d?.received_vials ?? vials} vials`); then && then();
+        window.PPULotsOwner?.afterReceive(po, ids); // Dec 1 2026: show the new PP lot numbers
+        return;
       }
       if (e.target.closest("[data-trk]")) { // = applyTrackingFromPurchaseOrderCenter: every line of the PO
         const t = w.querySelector("[data-trkv]").value.trim(); if (!t) { st.textContent = "Type the tracking number."; return; }

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Patriot Owner">
+<meta name="theme-color" content="#0b1747">
+<link rel="manifest" href="owner.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any"><link rel="apple-touch-icon" href="icons/apple-touch-180.png">
+<title>Label maker | Patriot Peptides USA</title>
+<link rel="preconnect" href="https://aoovvhbjugmqevwvekku.supabase.co" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600;700;800&family=Oswald:wght@400..700&family=Montserrat:wght@400..800&family=Roboto+Slab:wght@400..800&family=Playfair+Display:wght@400..800&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bg:#eef0f6; --panel:#ffffff; --ink:#151833; --muted:#5a5f7d; --line:#d5d8e6; --field:#f7f8fc; --focus:#3b48d6; --sel:#e9ecff;
+  --navy:#0b1747; --red:#b10c0a;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0e1026; --panel:#181b3a; --ink:#eef0ff; --muted:#a6abcf; --line:#2d3160; --field:#11142e; --focus:#8f9bff; --sel:#262b5c; color-scheme:dark;
+}}
+:root[data-theme="dark"]{ --bg:#0e1026; --panel:#181b3a; --ink:#eef0ff; --muted:#a6abcf; --line:#2d3160; --field:#11142e; --focus:#8f9bff; --sel:#262b5c; color-scheme:dark; }
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;font-size:16px;line-height:1.4}
+header.app{background:var(--navy);color:#fff;padding:14px 18px 12px;border-bottom:4px solid var(--red)}
+header.app h1{margin:0;font-weight:800;font-size:1.35rem}
+header.app p{margin:2px 0 0;color:#c9cdf5;font-size:.92rem}
+.wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:18px;padding:18px;max-width:1500px;margin:0 auto;align-items:start}
+.stage{position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:5}
+@media (max-width:860px){
+  .wrap{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}
+  .toolbar button{padding:5px 9px;min-height:36px;font-size:.92rem}
+  .toolbar .sp{display:none}
+  .stage{top:env(safe-area-inset-top,0px);margin:0 -10px;border-radius:0!important;border-left:0!important;border-right:0!important;padding:8px 10px 6px!important;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h2,details.panel summary{font-size:1.05rem;margin:0;font-weight:700}
+.panel h2{margin-bottom:8px}
+.controls{display:flex;flex-direction:column;gap:12px;min-width:0}
+details.panel summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.panel summary::-webkit-details-marker{display:none}
+details.panel summary::after{content:"+";font-weight:700;color:var(--muted);font-size:1.2rem}
+details.panel[open] summary::after{content:"–"}
+details.panel[open] summary{margin-bottom:8px}
+label.f{display:block;font-size:.85rem;color:var(--muted);margin:8px 0 3px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:38px}
+textarea{min-height:60px;resize:vertical}
+input[type=color]{width:100%;height:38px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+input[type=range]{width:100%}
+input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.check{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:.95rem}
+.hint{font-size:.85rem;color:var(--muted);margin:6px 0 0}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button{font:inherit;font-weight:700;border-radius:6px;padding:7px 12px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;min-height:38px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--red);border-color:var(--red);color:#fff}
+button.navy{background:var(--navy);border-color:var(--navy);color:#fff}
+button.danger{color:#c62828}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
+.toolbar .sp{flex:1}
+.cvwrap{width:100%;position:relative}
+#cv{display:block;width:100%;touch-action:none;border-radius:6px;background:repeating-conic-gradient(#e3e5ee 0 25%,#f6f7fb 0 50%) 0 0/16px 16px;cursor:default}
+.stagefoot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:.82rem;color:var(--muted)}
+.slider{display:grid;grid-template-columns:1fr 64px;gap:8px;align-items:center}
+.slider input[type=number]{padding:5px 6px;min-height:34px}
+.layers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.layers li{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:3px;background:var(--field)}
+.layers li.on{background:var(--sel);border-color:var(--focus)}
+.layers li .nm{flex:1;text-align:left;background:none;border:0;font-weight:600;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.layers li button.ic{padding:4px 9px;min-height:34px;background:var(--panel)}
+.layers li.hid .nm{opacity:.45;text-decoration:line-through}
+.designs{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.designs li{display:flex;gap:6px;align-items:center}
+.designs li span{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status{font-size:.9rem;margin:8px 0 0;min-height:1.3em}
+.status.err{color:#c62828}
+.spec{font-size:.92rem;margin:0}
+.empty-sel{color:var(--muted);font-size:.95rem;margin:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;min-height:36px;background:var(--field);font-weight:600}
+.seg button.on{background:var(--navy);color:#fff}
+#printOut{display:none}
+@media print{
+  @page{size:letter;margin:0.3in}
+  body{background:#fff}
+  body::before{display:none}
+  header.app,.wrap{display:none!important}
+  #printOut{display:flex!important;flex-wrap:wrap;gap:var(--gap)}
+  #printOut img{break-inside:avoid;display:block}
+  #printOut.cut img{outline:0.2mm dashed #9aa0b8}
+}
+</style>
+</head>
+<body class="lmlocked" data-page="labels" data-chrome="none" data-gate="off">
+<div id="lmgate" class="lmgate"><p>Checking your owner sign-in…</p></div>
+<header class="app">
+  <h1>Label maker</h1>
+  <p>Type your product details, or tap anything on the label to move, resize or restyle it.</p>
+  <nav class="topnav" aria-label="Sections"><a href="owner.html" data-back>&larr; Owner app</a><a href="labels.html" class="on">Labels</a><a href="owner.html#lots">Lots</a></nav>
+</header>
+<div class="wrap">
+  <section class="panel stage" aria-label="Label preview">
+    <div class="toolbar">
+      <button type="button" id="undo" aria-label="Undo">↶ Undo</button>
+      <button type="button" id="redo" aria-label="Redo">↷</button>
+      <span class="sp"></span>
+      <button type="button" id="addText">+ Text</button>
+      <button type="button" id="addImg">+ Image</button>
+      <button type="button" id="addShape">+ Shape</button>
+      <input type="file" id="imgFile" accept="image/*" hidden>
+    </div>
+    <div class="cvwrap" id="cvwrap"><canvas id="cv" aria-label="Label design. Tap an item to select it."></canvas></div>
+    <div class="stagefoot"><span>Drag to move · drag the red dot to resize</span><span id="sizeNote"></span></div>
+  </section>
+
+  <div class="controls">
+    <section class="panel">
+      <h2>Label info</h2>
+      <label class="f" for="q_fill">Fill from a lot</label>
+      <select id="q_fill" class="lotfill"><option value="">Loading lots…</option></select>
+      <div class="row">
+        <div><label class="f" for="q_name">Product name</label><input type="text" id="q_name" data-role="name" autocomplete="off" spellcheck="false"></div>
+        <div><label class="f" for="q_qty">Quantity</label><input type="text" id="q_qty" data-role="qty" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="row">
+        <div><label class="f" for="q_lot">Lot number</label><input type="text" id="q_lot" data-role="lot" placeholder="PP-2611-01" autocomplete="off" spellcheck="false"></div>
+        <div><label class="f" for="q_exp">Expiration date</label><input type="text" id="q_exp" data-role="exp" placeholder="11/2028" autocomplete="off" spellcheck="false"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="propsPanel">
+      <h2 id="propsTitle">Selected item</h2>
+      <div id="props"><p class="empty-sel">Tap something on the label to edit it, or add text, an image or a shape.</p></div>
+    </section>
+
+    <details class="panel" id="layersPanel">
+      <summary>Layers</summary>
+      <ul class="layers" id="layers"></ul>
+      <p class="hint">Items lower in the list sit on top. Use the arrows to change the order.</p>
+    </details>
+
+    <details class="panel">
+      <summary>Background</summary>
+      <div class="seg" id="bgSeg" role="group" aria-label="Background type">
+        <button type="button" data-bg="template">Template</button>
+        <button type="button" data-bg="image">My image</button>
+        <button type="button" data-bg="color">Plain color</button>
+      </div>
+      <div id="bgOpts"></div>
+      <input type="file" id="bgFile" accept="image/*" hidden>
+    </details>
+
+    <details class="panel">
+      <summary>Saved designs</summary>
+      <div class="row" style="grid-template-columns:1fr auto;align-items:end">
+        <div><label class="f" for="dname">Design name</label><input type="text" id="dname" placeholder="Retatrutide label" autocomplete="off"></div>
+        <button type="button" class="navy" id="dsave">Save</button>
+      </div>
+      <ul class="designs" id="designs"></ul>
+      <div class="btns"><button type="button" class="danger" id="resetDesign">Start over with the original design</button></div>
+    </details>
+
+    <details class="panel">
+      <summary>Size and printing</summary>
+      <div class="row">
+        <div><label class="f" for="w">Width (mm)</label><input type="number" id="w" min="15" max="200" step="0.5"></div>
+        <div><label class="f" for="h">Height (mm)</label><input type="number" id="h" min="10" max="200" step="0.5"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="lock"> <span>Keep proportions</span></label>
+      <div class="row">
+        <div><label class="f" for="copies">Copies to print</label><input type="number" id="copies" min="1" max="5000" step="1"></div>
+        <div><label class="f" for="gap">Gap between labels (mm)</label><input type="number" id="gap" min="0" max="15" step="0.5"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="cut"> <span>Show cut lines when printing</span></label>
+      <p class="hint">50 × 25 mm wraps a standard 3 mL vial. Test one on a vial before a big run. On iPhone, use <b>Create printer file</b> below, then Share → Print.</p>
+      <div class="btns"><button type="button" class="primary" id="print">Print labels</button></div>
+    </details>
+
+    <section class="panel">
+      <h2>Send to a label printer</h2>
+      <p class="spec" id="spec"></p>
+      <p class="hint">A print-ready PDF sized exactly to the label, at 1200 dpi. The size, lot and quantity go in the file name and file details.</p>
+      <div class="btns"><button type="button" class="primary" id="export">Create printer file</button><button type="button" id="shareNow" hidden>Share PDF</button></div>
+      <p class="status" id="status" role="status"></p>
+    </section>
+  </div>
+</div>
+
+<style>
+.topnav{display:flex;gap:6px;margin-top:10px}
+.topnav a{color:#c9cdf5;text-decoration:none;font-weight:700;padding:6px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.25);font-size:.95rem}
+.topnav a.on{background:#fff;color:#0b1747;border-color:#fff}
+.lotsview{max-width:820px;margin:0 auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+@media (max-width:860px){.lotsview{padding:10px}}
+.lseg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.lseg button{flex:1;border:0;border-radius:0;font-weight:700;background:var(--panel)}
+.lseg button.on{background:var(--navy);color:#fff}
+.savemode{margin:0;font-size:.85rem;color:var(--muted)}
+h3.sub{font-size:1rem;margin:14px 0 4px}
+.pline{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px;background:var(--field)}
+.pline .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pline .top b{font-size:.95rem}
+.pline input,.pline select{background:var(--panel)}
+.lotlist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.lotcard{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--field)}
+.lotcard .ln{font-weight:800;font-size:1.2rem;letter-spacing:.02em;color:var(--ink)}
+.lotcard .pn{font-weight:700}
+.lotcard dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0 0;font-size:.9rem}
+.lotcard dt{color:var(--muted)}
+.lotcard dd{margin:0;overflow-wrap:anywhere}
+.lotcard .btns{margin-top:8px}
+.lothead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badge{display:inline-block;font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.badge.active{background:#e3f4e8;color:#1b6b34}
+.badge.quarantine{background:#fff3d6;color:#7a5200}
+.badge.depleted{background:#e9eaf0;color:#555a72}
+.newlots{margin-top:10px;border:2px solid var(--navy);border-radius:8px;padding:10px 12px}
+.newlots h3{margin:0 0 6px;font-size:1rem}
+.newlots li{margin:3px 0}
+.lotfill{margin-top:4px}
+.wrap[hidden],.lotsview[hidden],.lpane[hidden]{display:none!important}
+@media print{ .lotsview,.topnav{display:none!important} }
+</style>
+
+
+<div id="printOut"></div>
+<style>.lmgate{max-width:420px;margin:60px auto;padding:20px;text-align:center}.lmgate a{color:var(--focus);font-weight:700}
+body.lmlocked header.app,body.lmlocked .wrap{display:none!important}body:not(.lmlocked) .lmgate{display:none}</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script defer src="js/pst-core.js?v=559"></script>
+<script defer src="js/ppu-label-designer.js?v=1"></script>
+<script defer src="js/ppu-label-lots.js?v=1"></script>
+
+</body>
+</html>
