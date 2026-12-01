@@ -184,7 +184,30 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
     return out;
   }
   /* ================= Printable purchase order (Print or save as PDF) ================= */
-  function poPrint(po, rows, skus = {}) {
+  // Nov 30 2026: "Download PDF" makes the PO file directly (html2canvas + jsPDF). iPhone home-screen apps ignore window.print(),
+  // so this is the way to print or send a PO from the app: the PDF opens in the phone's viewer, where Share → Print works.
+  const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok(); const s = document.createElement("script"); s.src = src; s.onload = () => { s.dataset.ok = "1"; ok(); }; s.onerror = () => no(new Error("Couldn't load the PDF maker. Check the connection and try again.")); document.head.appendChild(s); });
+  const pdfLibs = () => Promise.all([window.jspdf?.jsPDF ? 0 : loadJs("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"), window.html2canvas ? 0 : loadJs("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js")]);
+  async function poPdf(d, po) {
+    d.classList.add("pdfmode");
+    try {
+      P.toast("Making the PDF…");
+      await pdfLibs();
+      await Promise.all([...d.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+      try { await document.fonts?.ready; } catch {}
+      const c = await window.html2canvas(d, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      const doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter" }), W = 612 - 80, H = 792 - 80, pxPerPt = c.width / W, pageH = Math.floor(H * pxPerPt);
+      for (let y = 0, n = 0; y < c.height; y += pageH, n++) { // long POs run onto more pages
+        const part = document.createElement("canvas"); part.width = c.width; part.height = Math.min(pageH, c.height - y);
+        part.getContext("2d").drawImage(c, 0, y, c.width, part.height, 0, 0, c.width, part.height);
+        if (n) doc.addPage();
+        doc.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", 40, 40, W, part.height / pxPerPt);
+      }
+      doc.save(`${String(po).replace(/[^\w.-]+/g, "_")}.pdf`);
+    } catch (err) { P.toast(err.message || "Couldn't make the PDF."); }
+    finally { d.classList.remove("pdfmode"); }
+  }
+  function poPrint(po, rows, skus = {}, opts = {}) {
     const f = rows[0] || {}, live = rows.filter(r => !["cancelled", "canceled", "removed"].includes(String(r.status || "").toLowerCase()) && Number(r.ordered_quantity || 0) > 0); // cancelled or removed lines stay off the PO
     const nm = r => String(r.product_name || "Product").replace(/\s*[—-]\s*PSTP\d+\s*$/i, "");
     const kitsOf = r => Number(r.ordered_quantity || 0) / Number(r.kit_vial_count || KIT || 10);
@@ -206,6 +229,7 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
 <div class="ppsig"><div><i></i><small>Authorized by · Patriot Peptides USA</small></div><div><i></i><small>Date</small></div></div>
 <footer class="ppf"><span>Patriot Peptides USA · patriotpeptides-usa.com</span><span>${esc(po)} · Printed ${new Date().toLocaleDateString()}</span></footer></div>`;
     document.body.appendChild(d);
+    if (opts.pdf) return poPdf(d, po);
     const prevTitle = document.title; document.title = `${po} · Patriot Peptides USA`; // the PDF's file name
     // keep the printable sheet in the page (it's hidden on screen) until the next print: iPhone builds its preview after print() returns
     const restore = () => { document.title = prevTitle; window.removeEventListener("focus", restore); };
@@ -219,10 +243,11 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
     const { data } = await P.client().from("incoming_inventory").select("*").ilike("po_number", po).order("created_at").order("product_name");
     const rows = data || [], op = rows.filter(open); if (!rows.length) return;
     const linked = r => !!(r.product_id || r.product_key);
+    pdfLibs().catch(() => {}); // ready before "Download PDF" is tapped
     let skus = {}; const skuP = poSkus(rows).then(m => { skus = m; Object.entries(m).forEach(([id, v]) => { const el = document.querySelector(`[data-posku="${CSS.escape(id)}"]`); if (el) el.textContent = `SKU ${v} · `; }); }).catch(() => {});
     const w = sheet(`<div class="osheet"><div class="oshead"><div><small class="muted">${esc(rows[0].vendor_name || rows[0].supplier_name || "No vendor")} · ordered ${P.fmtDate(rows[0].ordered_at)}</small><h2 class="serif">${esc(po)}</h2><span class="muted small">${rows[0].expected_arrival_date ? `Expected ${P.fmtDate(rows[0].expected_arrival_date)}` : ""}${rows[0].tracking_number ? ` · tracking ${esc(rows[0].tracking_number)}` : ""}</span></div></div>
 <div class="polines">${rows.map(r => `<label class="poline${open(r) ? "" : " done"}${linked(r) ? "" : " warn"}">${open(r) && linked(r) ? `<input type="checkbox" data-rl="${esc(r.id)}" checked>` : `<span class="pov"></span>`}<span><b>${esc(String(r.product_name || "").replace(/\s*[—-]\s*PSTP\d+\s*$/i, ""))}</b><small><i data-posku="${esc(r.id)}"></i>${STATUS[String(r.status || "ordered").toLowerCase()] || r.status} · ${usd(r.kit_cost)}/kit · ${usd(r.total_cost)}${linked(r) ? "" : " · not linked to a product"}</small>${linked(r) || !open(r) ? "" : `<button type="button" class="btn ghost sm pomatch" data-pomatch="${esc(r.id)}">Match to a product</button>`}</span><em>×${Number(r.ordered_quantity || 0)}</em></label>`).join("")}</div>
-<button class="btn ghost wide poprintb" type="button" data-poprint>Print or save as PDF</button>
+<div class="obar poprintb"><button class="btn ghost wide" type="button" data-popdf>Download PDF</button><button class="btn ghost wide" type="button" data-poprint>Print</button></div>
 ${op.length ? `<div class="obar"><button class="btn primary wide" type="button" data-rc>Receive checked</button>
 <button class="btn ghost wide" type="button" data-ed>Edit this order</button></div>
 <details class="omore"><summary>Tracking number</summary><div class="pm2 inl"><input data-trkv value="${esc(rows.find(r => r.tracking_number)?.tracking_number || "")}" placeholder="Tracking number" aria-label="Tracking number"><button class="btn ghost" type="button" data-trk>Save</button></div></details>
@@ -255,6 +280,7 @@ ${op.length ? `<div class="obar"><button class="btn primary wide" type="button" 
         if (error || (d || []).length !== moving.length) { st.textContent = error?.message || `Status updated ${(d || []).length} of ${moving.length} lines.`; return; }
         P.toast(`${po}: ${STATUS[to]}`); reload(); return;
       }
+      if (e.target.closest("[data-popdf]")) { await skuP; poPrint(po, rows, skus, { pdf: true }); return; }
       if (e.target.closest("[data-poprint]")) { poPrint(po, rows, skus); return; } // SKUs were loaded when this PO opened, so printing stays inside the tap
       if (e.target.closest("[data-ed]")) { P.closeSheet(); poSheet({ edit: { po, rows }, then }); return; }
       const cx = e.target.closest("[data-cx]"); if (cx) { // = updateIncomingStatus(id, "cancelled")

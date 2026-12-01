@@ -215,11 +215,11 @@ ${open ? `<button class="gtext danger" type="button" data-gcancel>Cancel this gr
     const { data, error } = await db().from("ppu_group_pos").insert({ group_id: g.id, po_number: no, vendor_id: v?.id || null, vendor_name: v?.company_name || null, lines, ordered_at: new Date().toLocaleDateString("en-CA", { timeZone: TZ }), created_by: u?.id || null }).select("*").single();
     if (error) throw error; return data;
   }
-  function printSavedPO(po) {
+  function printSavedPO(po, pdf) {
     if (!window.PSTOps3?.poPrint) return P.toast("The PO printer didn't load. Refresh and try again.");
     const skus = {}, rows = (po.lines || []).map((l, i) => { const id = `p${i}`, c = Number(l.kit_cost || 0); skus[id] = l.sku || "—";
       return { id, product_name: `${l.name} ${l.amount || ""}`.trim(), ordered_quantity: Number(l.kits) * packOf(l), kit_vial_count: packOf(l), kit_cost: c, shipping_cost: i ? 0 : Number(po.shipping || 0), total_cost: c * Number(l.kits) + (i ? 0 : Number(po.shipping || 0)), status: po.status === "arrived" ? "received" : po.status === "cancelled" ? "cancelled" : "ordered", ordered_at: `${po.ordered_at}T12:00:00Z`, vendor_name: po.vendor_name || "", tracking_number: i ? null : po.tracking }; });
-    PSTOps3.poPrint(po.po_number, rows, skus);
+    PSTOps3.poPrint(po.po_number, rows, skus, { pdf: !!pdf });
   }
   let poHost = null, pos = [];
   async function poPane(el) {
@@ -242,7 +242,7 @@ ${pos.length ? `<div class="gbox">${pos.map(po => `<button type="button" class="
 <label>Tracking number<input name="tracking" maxlength="80" value="${esc(po.tracking || "")}" autocapitalize="characters"></label>
 <label>Notes<textarea name="notes" rows="2" maxlength="500">${esc(po.notes || "")}</textarea></label>
 <div class="pinvb" style="flex-wrap:wrap;margin:10px 0">${po.status === "ordered" ? `<button class="btn ghost sm" type="button" data-post="shipped">Mark shipped</button>` : ""}${["ordered", "shipped"].includes(po.status) ? `<button class="btn ghost sm" type="button" data-post="arrived">Mark arrived</button>` : ""}${po.status !== "cancelled" && po.status !== "arrived" ? `<button class="btn ghost sm" type="button" data-post="cancelled" style="color:var(--bad)">Cancel PO</button>` : `<button class="btn ghost sm" type="button" data-post="ordered">Reopen</button>`}</div>
-<button class="btn primary wide" type="submit">Save</button><button class="btn ghost wide" type="button" data-poprint style="margin-top:8px">Print PO</button>${po.group_id ? `<button class="btn ghost wide" type="button" data-pogroup style="margin-top:8px">Open the group order</button>` : ""}<p class="status" data-post2 role="status"></p></form>`, { label: po.po_number });
+<button class="btn primary wide" type="submit">Save</button><button class="btn ghost wide" type="button" data-popdf style="margin-top:8px">Download PDF</button><button class="btn ghost wide" type="button" data-poprint style="margin-top:8px">Print PO</button>${po.group_id ? `<button class="btn ghost wide" type="button" data-pogroup style="margin-top:8px">Open the group order</button>` : ""}<p class="status" data-post2 role="status"></p></form>`, { label: po.po_number });
     const f = $("[data-poform]", w), st = $("[data-post2]", w);
     const drawLines = () => { const tmp = { lines, shipping: Number(f.shipping.value || 0) };
       $("[data-polines]", w).innerHTML = `<div style="margin:10px 0">${lines.map((l, i) => `<div class="r"><span><b>${esc(l.name)} ${esc(l.amount || "")}</b><small>${esc(l.sku || "no SKU")} · ${units(l, l.kits)}</small></span><label class="small" style="display:flex;align-items:center;gap:6px;flex:none">${packOf(l) <= 1 ? "$/ea" : "$/kit"}<input type="number" min="0" step="0.01" inputmode="decimal" data-pocost="${i}" value="${l.kit_cost != null ? Number(l.kit_cost).toFixed(2) : ""}" placeholder="—" style="width:84px"></label></div>`).join("")}<div class="r"><span>Total (${poKits(tmp)} items)</span><b>${money(poTotal(tmp))}</b></div></div>`; };
@@ -255,6 +255,7 @@ ${pos.length ? `<div class="gbox">${pos.map(po => `<button type="button" class="
     w.addEventListener("click", async e => {
       const s2 = e.target.closest("[data-post]"); if (s2) { const to = s2.dataset.post; if (to === "cancelled" && !confirm(`Cancel ${po.po_number}?`)) return; s2.disabled = true;
         try { await save({ status: to, ...(to === "shipped" ? { shipped_at: new Date().toISOString() } : {}), ...(to === "arrived" ? { arrived_at: new Date().toISOString() } : {}), ...(to === "ordered" ? { arrived_at: null } : {}) }); P.toast(`${po.po_number}: ${PO_ST[to][0]}`); P.closeSheet(); refreshPO(); } catch (err) { st.textContent = err.message; st.className = "status bad"; s2.disabled = false; } return; }
+      if (e.target.closest("[data-popdf]")) return printSavedPO({ ...po, ...row() }, true);
       if (e.target.closest("[data-poprint]")) return printSavedPO({ ...po, ...row() }); // prints what's on screen; Safari needs print() inside the tap
       if (e.target.closest("[data-pogroup]")) { P.closeSheet(); if (host && document.body.contains(host)) { await loadList().catch(() => {}); openBoard(po.group_id); } else P.toast("Open Partner program → Group orders to see it."); }
     });
