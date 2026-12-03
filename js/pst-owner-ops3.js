@@ -238,16 +238,59 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
     window.print();
   }
 
+  /* ================= PO crypto payment through MoonPay (Dec 3 2026) =================
+     The vendor's wallet + coin are set on the vendor. "Pay with crypto" asks edge function ppu-moonpay for a signed MoonPay link
+     (the PO total is worked out on the server) and opens it; Jeff buys in MoonPay's own window, sent straight to the vendor's wallet.
+     Each attempt is logged (ppu_po_crypto_payments); Jeff marks it paid with the transaction ID once MoonPay says it's done. */
+  function drawCrypto(w, po, rows, pays, ven) {
+    const box = w.querySelector("[data-pocrypto]"); if (!box) return;
+    const total = rows.filter(r => String(r.status || "").toLowerCase() !== "cancelled").reduce((s, r) => s + Number(r.total_cost || 0), 0);
+    const paid = pays.find(x => x.status === "paid");
+    const list = pays.length ? `<div class="mplist">${pays.map(x => `<div class="mprow"><span><b>${usd(x.amount_usd)} · ${esc(coinName(x.currency))}</b><small>${x.status === "paid" ? `Paid ${esc(P.fmtDate(x.paid_at))}${x.tx_ref ? ` · ${esc(x.tx_ref)}` : ""}` : `Started ${esc(P.fmtDate(x.created_at))}`} · to ${esc(String(x.wallet).slice(0, 6))}…${esc(String(x.wallet).slice(-4))}</small></span>${x.status === "started" ? `<button class="btn ghost sm" type="button" data-mpaid="${esc(x.id)}">Mark paid</button>` : `<span class="gchip ok">Paid</span>`}</div>`).join("")}</div>` : "";
+    if (!ven?.crypto_wallet) { box.innerHTML = `<details class="omore"><summary>Pay with crypto</summary><p class="muted small">Add ${esc(ven?.company_name || "this vendor")}'s wallet and coin under Vendors (edit the vendor → Crypto payments) to pay this PO through MoonPay.</p>${list}</details>`; return; }
+    box.innerHTML = `<div class="mpbox"><div><b>Pay with crypto</b><small>${usd(total)} in ${esc(coinName(ven.crypto_currency))} to ${esc(ven.company_name)} · ${esc(String(ven.crypto_wallet).slice(0, 6))}…${esc(String(ven.crypto_wallet).slice(-4))}${ven.crypto_note ? ` · ${esc(ven.crypto_note)}` : ""}</small></div>
+<button class="btn ${paid ? "ghost" : "primary"} wide" type="button" data-mpay>${paid ? "Pay again with MoonPay" : `Pay ${usd(total)} with MoonPay`}</button>${list}</div>`;
+  }
+  async function payCrypto(po, w) {
+    const tab = window.open("", "_blank"); // opened inside the tap so phones don't block it; pointed at MoonPay once the link is signed
+    try {
+      const { data, error } = await P.client().functions.invoke("ppu-moonpay", { body: { po_number: po } });
+      const err = error ? (await error.context?.json?.().catch(() => null))?.error || error.message : data?.ok ? "" : data?.error;
+      if (err) throw new Error(err);
+      if (tab) tab.location.href = data.url; else location.href = data.url;
+      P.toast(`MoonPay opened: ${usd(data.amount_usd)} in ${coinName(data.currency)} to ${data.vendor}${data.sandbox ? " (test mode)" : ""}`);
+      const fresh = await P.client().from("ppu_po_crypto_payments").select("*").ilike("po_number", po).order("created_at", { ascending: false });
+      const ven = await P.client().from("vendors").select("id,company_name,crypto_wallet,crypto_currency,crypto_note").eq("id", (fresh.data || [])[0]?.vendor_id).maybeSingle();
+      const { data: rows } = await P.client().from("incoming_inventory").select("*").ilike("po_number", po);
+      drawCrypto(w, po, rows || [], fresh.data || [], ven.data);
+    } catch (err) { try { tab && tab.close(); } catch {} P.toast(err.message || "Couldn't open MoonPay."); }
+  }
+  async function markCrypto(id, po, w) {
+    const ref = window.prompt("MoonPay transaction ID or crypto transaction hash (optional):", "");
+    if (ref === null) return;
+    const { error } = await P.client().from("ppu_po_crypto_payments").update({ status: "paid", paid_at: new Date().toISOString(), tx_ref: String(ref).trim().slice(0, 200) || null, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) return P.toast(error.message);
+    P.toast(`${po}: crypto payment marked paid`);
+    const fresh = await P.client().from("ppu_po_crypto_payments").select("*").ilike("po_number", po).order("created_at", { ascending: false });
+    const ven = await P.client().from("vendors").select("id,company_name,crypto_wallet,crypto_currency,crypto_note").eq("id", (fresh.data || [])[0]?.vendor_id).maybeSingle();
+    const { data: rows } = await P.client().from("incoming_inventory").select("*").ilike("po_number", po);
+    drawCrypto(w, po, rows || [], fresh.data || [], ven.data);
+  }
+  // coming back from MoonPay (owner.html#po=PP-PO000012) reopens that PO
+  setTimeout(function backFromMoonPay() { const m = location.hash.match(/^#po=([^&]+)/); if (!m) return; history.replaceState(null, "", location.pathname); poOpen(decodeURIComponent(m[1])).catch(() => {}); }, 2500);
+
   /* ================= ONE PO: receive all / some, tracking, status, edit, cancel a line ================= */
   async function poOpen(po, then) {
     const { data } = await P.client().from("incoming_inventory").select("*").ilike("po_number", po).order("created_at").order("product_name");
     const rows = data || [], op = rows.filter(open); if (!rows.length) return;
     const linked = r => !!(r.product_id || r.product_key);
     pdfLibs().catch(() => {}); // ready before "Download PDF" is tapped
+    const cryptoP = Promise.all([P.client().from("ppu_po_crypto_payments").select("*").ilike("po_number", po).order("created_at", { ascending: false }), rows[0].vendor_id ? P.client().from("vendors").select("id,company_name,crypto_wallet,crypto_currency,crypto_note").eq("id", rows.find(r => r.vendor_id)?.vendor_id || rows[0].vendor_id).maybeSingle() : Promise.resolve({ data: null })]).catch(() => [{ data: [] }, { data: null }]);
     let skus = {}; const skuP = poSkus(rows).then(m => { skus = m; Object.entries(m).forEach(([id, v]) => { const el = document.querySelector(`[data-posku="${CSS.escape(id)}"]`); if (el) el.textContent = `SKU ${v} · `; }); }).catch(() => {});
     const w = sheet(`<div class="osheet"><div class="oshead"><div><small class="muted">${esc(rows[0].vendor_name || rows[0].supplier_name || "No vendor")} · ordered ${P.fmtDate(rows[0].ordered_at)}</small><h2 class="serif">${esc(po)}</h2><span class="muted small">${rows[0].expected_arrival_date ? `Expected ${P.fmtDate(rows[0].expected_arrival_date)}` : ""}${rows[0].tracking_number ? ` · tracking ${esc(rows[0].tracking_number)}` : ""}</span></div></div>
 <div class="polines">${rows.map(r => `<label class="poline${open(r) ? "" : " done"}${linked(r) ? "" : " warn"}">${open(r) && linked(r) ? `<input type="checkbox" data-rl="${esc(r.id)}" checked>` : `<span class="pov"></span>`}<span><b>${esc(String(r.product_name || "").replace(/\s*[—-]\s*PSTP\d+\s*$/i, ""))}</b><small><i data-posku="${esc(r.id)}"></i>${STATUS[String(r.status || "ordered").toLowerCase()] || r.status} · ${usd(r.kit_cost)}/kit · ${usd(r.total_cost)}${linked(r) ? "" : " · not linked to a product"}</small>${linked(r) || !open(r) ? "" : `<button type="button" class="btn ghost sm pomatch" data-pomatch="${esc(r.id)}">Match to a product</button>`}</span><em>×${Number(r.ordered_quantity || 0)}</em></label>`).join("")}</div>
 <div class="obar poprintb"><button class="btn ghost wide" type="button" data-popdf>Download PDF</button><button class="btn ghost wide" type="button" data-poprint>Print</button></div>
+<div class="pocrypto" data-pocrypto></div>
 ${op.length ? `<div class="obar"><button class="btn primary wide" type="button" data-rc>Receive checked</button>
 <button class="btn ghost wide" type="button" data-ed>Edit this order</button></div>
 <details class="omore"><summary>Tracking number</summary><div class="pm2 inl"><input data-trkv value="${esc(rows.find(r => r.tracking_number)?.tracking_number || "")}" placeholder="Tracking number" aria-label="Tracking number"><button class="btn ghost" type="button" data-trk>Save</button></div></details>
@@ -255,6 +298,7 @@ ${op.length ? `<div class="obar"><button class="btn primary wide" type="button" 
 <details class="omore"><summary>Cancel a line</summary>${op.map(r => `<button class="btn danger wide" type="button" data-cx="${esc(r.id)}">Cancel ${esc(String(r.product_name).replace(/\s*[—-]\s*PSTP\d+\s*$/i, ""))} ×${r.ordered_quantity}</button>`).join("")}</details>` : `<p class="muted small">Everything on this order is received or cancelled.</p>`}
 <p class="status" data-ps role="status"></p></div>`, po);
     const st = w.querySelector("[data-ps]"), reload = () => { P.closeSheet(); then && then(); };
+    cryptoP.then(([pays, ven]) => drawCrypto(w, po, rows, pays.data || [], ven.data));
     const ask = async (t, body, yes, danger) => { const ok = await window.PSTOps.confirmSheet(t, body, yes, danger); if (!ok) poOpen(po, then); return ok; };
     const fail = msg => { P.toast(msg); poOpen(po, then); };
     const moving = op.filter(r => ["ordered", "in_transit"].includes(String(r.status || "ordered").toLowerCase()));
@@ -282,6 +326,8 @@ ${op.length ? `<div class="obar"><button class="btn primary wide" type="button" 
         if (error || (d || []).length !== moving.length) { st.textContent = error?.message || `Status updated ${(d || []).length} of ${moving.length} lines.`; return; }
         P.toast(`${po}: ${STATUS[to]}`); reload(); return;
       }
+      if (e.target.closest("[data-mpay]")) return payCrypto(po, w);
+      const mk = e.target.closest("[data-mpaid]"); if (mk) return markCrypto(mk.dataset.mpaid, po, w);
       if (e.target.closest("[data-popdf]")) { await skuP; poPrint(po, rows, skus, { pdf: true }); return; }
       if (e.target.closest("[data-poprint]")) { poPrint(po, rows, skus); return; } // SKUs were loaded when this PO opened, so printing stays inside the tap
       if (e.target.closest("[data-ed]")) { P.closeSheet(); poSheet({ edit: { po, rows }, then }); return; }
@@ -343,6 +389,9 @@ ${groups.map(([t, list, sub], gi) => gi >= 2 ? `<details class="omore rrfold"><s
 <div class="clist">${vendors.map(v => `<button type="button" class="crow" data-vid="${v.id}"><span class="cav">${esc(String(v.company_name || "?")[0])}</span><span><b>${esc(v.company_name)}</b><small>${esc(v.pst_vendor_id || "")} · ${vendorLead(v)}-day lead${v.contact_name ? ` · ${esc(v.contact_name)}` : ""}${v.is_active === false ? " · inactive" : ""}</small></span></button>`).join("")}</div>`;
     el.onclick = e => { if (e.target.closest("[data-vnew]")) { vendorSheet(null, () => vendorsPane(el)); return; } const b = e.target.closest("[data-vid]"); if (b) vendorSheet(vendors.find(v => v.id === b.dataset.vid), () => vendorsPane(el)); };
   }
+  // MoonPay currency codes (Dec 3 2026). Stablecoins are bought by coin amount, so the vendor receives the PO total.
+  const COINS = [["", "None"], ["usdt_trx", "USDT on Tron (TRC20)"], ["usdt", "USDT on Ethereum (ERC20)"], ["usdt_bsc", "USDT on BNB Chain (BEP20)"], ["usdc", "USDC on Ethereum"], ["usdc_sol", "USDC on Solana"], ["usdc_base", "USDC on Base"], ["btc", "Bitcoin"], ["eth", "Ethereum"], ["sol", "Solana"], ["ltc", "Litecoin"]];
+  const coinName = c => (COINS.find(x => x[0] === c) || [c, String(c || "").toUpperCase()])[1];
   function nextVendorNumber() { const max = vendors.reduce((m, v) => { const r = String(v.pst_vendor_id || "").match(/^V(\d+)$/i); return r ? Math.max(m, Number(r[1])) : m; }, 0); return `V${String(max + 1).padStart(5, "0")}`; }
   function vendorSheet(v, then) {
     const w = sheet(`<form class="osheet"><h2 class="serif">${v ? esc(v.company_name) : "Add a vendor"}</h2>
@@ -350,13 +399,21 @@ ${v ? `<p class="muted small">${esc(v.pst_vendor_id || "")}</p>` : `<label>Vendo
 <label>Company name<input name="cn" required value="${esc(v?.company_name || "")}"></label><label>Contact<input name="ct" value="${esc(v?.contact_name || "")}"></label>
 <label>WhatsApp<input name="wa" type="tel" value="${esc(v?.whatsapp_number || "")}"></label><label>Address<textarea name="ad" rows="2">${esc(v?.address || "")}</textarea></label>
 <label>Shipping lead time (days)<input name="lt" type="number" min="0" step="1" inputmode="numeric" value="${v ? vendorLead(v) : 10}"></label>
+<details class="omore"${v?.crypto_wallet ? " open" : ""}><summary>Crypto payments (MoonPay)</summary>
+<label>Coin and network<select name="cc">${COINS.map(([c, n]) => `<option value="${c}"${String(v?.crypto_currency || "") === c ? " selected" : ""}>${n}</option>`).join("")}${v?.crypto_currency && !COINS.some(([c]) => c === v.crypto_currency) ? `<option value="${esc(v.crypto_currency)}" selected>${esc(v.crypto_currency)}</option>` : ""}</select></label>
+<label>Vendor's wallet address<input name="cw" value="${esc(v?.crypto_wallet || "")}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Paste the address the vendor gave you"></label>
+<label>Note<input name="cnote" value="${esc(v?.crypto_note || "")}" placeholder="e.g. only TRC20, confirm with vendor first"></label>
+<p class="muted small">Double-check the address and network with the vendor. Crypto sent to a wrong address or network can't be brought back.</p></details>
 ${v ? `<label class="toggle"><input type="checkbox" name="act"${v.is_active !== false ? " checked" : ""}> Active (shows up on new orders)</label>` : ""}
 <p class="status" data-vs></p><button class="btn primary wide" type="submit">${v ? "Save" : "Add vendor"}</button></form>`, "Vendor");
     const f = w.querySelector("form");
     f.addEventListener("submit", async e => { e.preventDefault(); const st = f.querySelector("[data-vs]"), cn = f.cn.value.trim(), lead = Number(f.lt.value || 10);
       if (!cn) { st.textContent = "Company name is required."; return; }
       if (v && (!Number.isFinite(lead) || lead < 0)) { st.textContent = "Lead time must be zero or more."; return; }
-      const base = { company_name: cn, address: f.ad.value.trim() || null, contact_name: f.ct.value.trim() || null, whatsapp_number: f.wa.value.trim() || null, updated_at: new Date().toISOString() };
+      const cw = f.cw.value.trim();
+      if (cw && !/^[A-Za-z0-9:_.\-]{20,120}$/.test(cw)) { st.textContent = "That wallet address doesn't look right (no spaces, 20+ characters)."; return; }
+      if (cw && !f.cc.value) { st.textContent = "Pick the coin and network for this wallet."; return; }
+      const base = { company_name: cn, address: f.ad.value.trim() || null, contact_name: f.ct.value.trim() || null, whatsapp_number: f.wa.value.trim() || null, crypto_wallet: cw || null, crypto_currency: f.cc.value || null, crypto_note: f.cnote.value.trim() || null, updated_at: new Date().toISOString() };
       const res = v ? await P.client().from("vendors").update({ ...base, standard_shipping_lead_time: lead, is_active: f.act.checked }).eq("id", v.id).select("*").single()
         : await P.client().from("vendors").insert({ ...base, pst_vendor_id: f.pid.value.trim() || nextVendorNumber(), standard_shipping_lead_time: Number.isFinite(lead) && lead >= 0 ? lead : 10, is_active: true }).select("*").single();
       if (res.error) { st.textContent = res.error.message; return; }
