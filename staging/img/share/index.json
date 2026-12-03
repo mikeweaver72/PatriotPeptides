@@ -330,5 +330,21 @@
  "PSTP100022": {
   "sig": "PSTP100022|PP-CRTLX|20mg",
   "slug": "pp-crtlx-pstp100022"
+ },
+ "PSTP100024": {
+  "sig": "PSTP100024|PP-NAD+|100mg",
+  "slug": "pp-nad-pstp100024"
+ },
+ "PSTP100025": {
+  "sig": "PSTP100025|PP-PINEALON|10mg",
+  "slug": "pp-pinealon-pstp100025"
+ },
+ "PSTP100026": {
+  "sig": "PSTP100026|PP-SMX|20mg",
+  "slug": "pp-smx-pstp100026"
+ },
+ "PSTP100027": {
+  "sig": "PSTP100027|PP-SMX|30",
+  "slug": "pp-smx-pstp100027"
  }
 }
