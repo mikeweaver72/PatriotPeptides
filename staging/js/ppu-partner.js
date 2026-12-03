@@ -14,7 +14,9 @@
   const saveBag = () => { if (grp) return; try { localStorage.setItem(BAGKEY, JSON.stringify(bag)); } catch {} };
   const lines = () => sheet.filter(x => bag[x.id] > 0).map(x => ({ x, n: bag[x.id] }));
   const state = () => P.stateCode(profile?.shipping_state || profile?.state || "");
-  const totals = () => { const ls = lines(), sub = ls.reduce((s, l) => s + Number(l.x.price) * l.n, 0), n = ls.reduce((s, l) => s + l.n, 0); return { sub: P.round(sub), total: P.round(sub), n, label: count(ls.map(l => l.x), n) }; };
+  // Dec 3 2026: flat shipping on every partner order (direct, and each partner's part of a group order); the database adds the same fee
+  const SHIP = 25;
+  const totals = () => { const ls = lines(), sub = ls.reduce((s, l) => s + Number(l.x.price) * l.n, 0), n = ls.reduce((s, l) => s + l.n, 0); return { sub: P.round(sub), ship: n ? SHIP : 0, total: P.round(sub + (n ? SHIP : 0)), n, label: count(ls.map(l => l.x), n) }; };
   const kits = n => `${n} kit${n === 1 ? "" : "s"}`;
   // v7 (Nov 19 2026): items can be sold each (pens, cartridges: ppu_partner_prices.pack = 1) instead of kits of 10
   const each = x => Number(x?.pack ?? 10) <= 1, unit = x => each(x) ? "each" : `kit of ${x?.pack || 10}`, per = x => each(x) ? "ea" : "kit";
@@ -56,11 +58,11 @@
   function groupBanner() {
     if (!groups.length) return "";
     return `<div class="gbox">${groups.map(g => {
-      const n = gKits(g), sub = gSum(g), placed = g.status === "submitted" && g.order_id;
-      const line = placed ? `Placed · your order <b>${esc(g.order_number || "")}</b> · ${money(sub)}. Check your email for how to pay.`
+      const n = gKits(g), sub = gSum(g), placed = g.status === "submitted" && g.order_id, due = Number(g.order_total) || sub + SHIP;
+      const line = placed ? `Placed · your order <b>${esc(g.order_number || "")}</b> · ${money(due)}. Check your email for how to pay.`
         : g.open ? (n ? `You're in: ${gCount(g)} · ${money(sub)}. Change until ${esc(when(g.cutoff_at))}.` : `Add your kits by ${esc(when(g.cutoff_at))}. Nothing is charged until Jeff places it.`)
         : (n ? `Changes closed. Your ${gCount(g)} (${money(sub)}) go in when Jeff places it.` : `Changes closed ${esc(when(g.cutoff_at))}.`);
-      const act = placed ? `<button class="btn primary sm" type="button" data-gpay="${esc(g.id)}">Pay ${money(sub)}</button>` : g.open ? `<button class="btn primary sm" type="button" data-gopen="${esc(g.id)}">${n ? "Change my kits" : "Add to this order"}</button>` : n ? `<button class="btn ghost sm" type="button" data-gopen="${esc(g.id)}">View</button>` : "";
+      const act = placed ? `<button class="btn primary sm" type="button" data-gpay="${esc(g.id)}">Pay ${money(due)}</button>` : g.open ? `<button class="btn primary sm" type="button" data-gopen="${esc(g.id)}">${n ? "Change my kits" : "Add to this order"}</button>` : n ? `<button class="btn ghost sm" type="button" data-gopen="${esc(g.id)}">View</button>` : "";
       return `<div class="gcard${placed ? " placed" : g.open ? "" : " closed"}"><div><span class="kick">${placed ? "Group order placed" : "Group order"}</span><b>${esc(gName(g))}</b><small>${line}</small></div>${act}</div>`;
     }).join("")}</div>`;
   }
@@ -76,7 +78,7 @@
     const g = grp, info = `<div class="ginfo"><div class="r"><span>Order date</span><b>${esc(day(g.order_date))}</b></div><div class="r"><span>${g.open ? "Add or change kits until" : "Changes closed"}</span><b>${esc(when(g.cutoff_at))}</b></div>${g.note ? `<p class="small">${esc(g.note)}</p>` : ""}</div>`;
     const head = `<button class="btn ghost sm" type="button" data-gback>← My price sheet</button><div class="phead" style="margin-top:12px"><span class="ptier t${me.tier}">${me.tier}</span><div><span class="kick">Group order · Tier ${me.tier}</span><h1 class="serif">${esc(g.title || day(g.order_date))}</h1></div></div>${info}`;
     if (!g.open) { el().innerHTML = `${head}<p class="muted">${gKits(g) ? "Your kits on this order:" : "You didn't add anything to this one."}</p><div class="vrl">${(g.lines || []).map(l => `<div class="r"><span>${esc(l.name)} ${esc(l.amount || "")} <small class="muted">× ${cnt(l, l.qty)}</small></span><b>${money(Number(l.price) * l.qty)}</b></div>`).join("")}</div>`; return; }
-    el().innerHTML = `${head}<p class="muted small">Add the kits you want from your price sheet. <b>Nothing is charged now.</b> When Jeff places the order you'll get an email with your total and how to pay. Supplier shipping is split across the group and billed after the block ships.</p>
+    el().innerHTML = `${head}<p class="muted small">Add the kits you want from your price sheet. <b>Nothing is charged now.</b> When Jeff places the order you'll get an email with your total and how to pay. Shipping is a flat ${money(SHIP)} on your part of the order.</p>
 <input class="psearch" type="search" data-vsearch placeholder="Search ${names.length} products" aria-label="Search your price sheet">
 <div class="vlist" data-vlist>${rowsHtml()}</div><div data-vbar>${barHtml()}</div>`;
   }
@@ -84,7 +86,7 @@
     const t = totals(), g = grp, out = !t.n;
     const w = P.sheet(`<div class="vrev"><h2 class="serif">${out ? "Take me off this order" : "Your part of the group order"}</h2><p class="muted small">${esc(gName(g))} · change until ${esc(when(g.cutoff_at))}</p>
 ${out ? `<p>Your kits will be removed from this group order. You can add some again until the cutoff.</p>` : `<div class="vrl">${lines().map(l => `<div class="r"><span>${esc(l.x.name)} ${esc(l.x.amount || "")} <small class="muted">× ${cnt(l.x, l.n)}</small></span><b>${money(Number(l.x.price) * l.n)}</b></div>`).join("")}</div>
-<div class="sum"><div class="r"><span>Shipping</span><b>Billed later</b></div><div class="r tot"><span>Your total</span><b>${money(t.total)}</b></div><div class="r"><span>Due now</span><b>$0.00</b></div></div>
+<div class="sum"><div class="r"><span>Kits</span><b>${money(t.sub)}</b></div><div class="r"><span>Shipping (flat)</span><b>${money(t.ship)}</b></div><div class="r tot"><span>Your total</span><b>${money(t.total)}</b></div><div class="r"><span>Due now</span><b>$0.00</b></div></div>
 <h3 class="kick" style="margin:14px 0 6px">How you'll pay when it's placed</h3><div class="pm">${methods.map(m => `<label><input type="radio" name="gpm" value="${esc(m.label)}"${m.label === gpay ? " checked" : ""}><span>${esc(P.payLabel ? P.payLabel(m) : m.label)}</span></label>`).join("")}</div>
 <label class="form" style="display:block;margin-top:10px"><span class="sr">Notes</span><textarea data-gnotes placeholder="Notes for Jeff (optional)" style="width:100%;min-height:56px">${esc(gnotes)}</textarea></label>`}
 <button class="btn primary wide" type="button" data-gsave${out || gpay ? "" : " disabled"} style="margin-top:12px">${out ? "Remove me" : "Save my part"}</button><p class="status" data-gst role="status"></p>
@@ -108,8 +110,9 @@ ${out ? "" : `<p class="muted small" style="text-align:center">We'll email you a
   }
   async function payGroup(id) {
     const g = groups.find(x => x.id === id); if (!g?.order_id) return;
-    const card = await P.payCard(g.payment_method || pay, gSum(g), g.order_number, g.order_id).catch(() => "");
-    P.sheet(`<div class="vrev"><h2 class="serif">Pay for ${esc(g.order_number || "your order")}</h2><p class="muted small">${esc(gName(g))} · ${money(gSum(g))} for ${gCount(g)}. Shipping is billed after the block ships.</p>${card || `<p>Check your email for payment instructions, or <a href="account.html#orders">open your orders</a>.</p>`}</div>`, { label: "Pay" });
+    const amt = Number(g.order_total) || gSum(g) + SHIP;
+    const card = await P.payCard(g.payment_method || pay, amt, g.order_number, g.order_id).catch(() => "");
+    P.sheet(`<div class="vrev"><h2 class="serif">Pay for ${esc(g.order_number || "your order")}</h2><p class="muted small">${esc(gName(g))} · ${money(amt)} for ${gCount(g)}${amt > gSum(g) ? `, including ${money(amt - gSum(g))} flat shipping` : ""}.</p>${card || `<p>Check your email for payment instructions, or <a href="account.html#orders">open your orders</a>.</p>`}</div>`, { label: "Pay" });
   }
 
   function promoter() {
@@ -142,10 +145,10 @@ ${stats ? `<div class="pstats"><div><small>Earned</small><b>${money(stats.earned
   function redrawRow(k) { const i = names.indexOf(k), row = $(`[data-vg="${i}"]`); if (!row) return; const tmp = document.createElement("div"); tmp.innerHTML = rowHtml(k, i); const nr = tmp.firstElementChild; nr.hidden = row.hidden; row.replaceWith(nr); }
   function barHtml() { const t = totals();
     if (grp) return t.n ? `<div class="vbar"><span><b>${t.label}</b><small>${money(t.sub)} · nothing charged now</small></span><button class="btn primary" type="button" data-greview>Review my part</button></div>` : grp.saved_at ? `<div class="vbar"><span><b>No kits</b><small>You're on this order with nothing</small></span><button class="btn primary" type="button" data-greview>Take me off</button></div>` : "";
-    return t.n ? `<div class="vbar"><span><b>${t.label}</b><small>${money(t.sub)} + shipping billed later</small></span><button class="btn primary" type="button" data-vreview>Review order · ${money(t.total)}</button></div>` : ""; }
+    return t.n ? `<div class="vbar"><span><b>${t.label}</b><small>${money(t.sub)} + ${money(t.ship)} flat shipping</small></span><button class="btn primary" type="button" data-vreview>Review order · ${money(t.total)}</button></div>` : ""; }
   function draw() {
     el().innerHTML = `<div class="phead"><span class="ptier t${me.tier}">${me.tier}</span><div><span class="kick">Tier ${me.tier} · ${esc(me.tier_name)}${me.company ? ` · ${esc(me.company)}` : ""}</span><h1 class="serif">Your price sheet</h1></div></div>
-${groupBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (pens and other items marked "each" are per piece) and for your account only. Orders go out with the next twice-monthly block. Supplier shipping is split across the group, so your share is billed after the block ships.</p>
+${groupBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (pens and other items marked "each" are per piece) and for your account only. Orders go out with the next twice-monthly block. Shipping is a flat ${money(SHIP)} per order.</p>
 <input class="psearch" type="search" data-vsearch placeholder="Search ${names.length} products" aria-label="Search your price sheet" value="${esc(q)}">
 <div class="vlist" data-vlist>${rowsHtml() || `<p class="muted">Your price sheet is being set up. Check back soon.</p>`}</div>
 <div data-vbar>${barHtml()}</div><div data-vrecent></div>`;
@@ -168,7 +171,7 @@ ${groupBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (
     const t = totals(), st = state(), addr = [profile?.shipping_address, [profile?.shipping_city, st, profile?.shipping_zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
     const w = P.sheet(`<div class="vrev"><h2 class="serif">Review your order</h2>
 <div class="vrl">${lines().map(l => `<div class="r"><span>${esc(l.x.name)} ${esc(l.x.amount || "")} <small class="muted">× ${cnt(l.x, l.n)}</small></span><b>${money(Number(l.x.price) * l.n)}</b></div>`).join("")}</div>
-<div class="sum"><div class="r"><span>Kits</span><b>${money(t.sub)}</b></div><div class="r"><span>Shipping</span><b>Billed later</b></div><div class="r tot"><span>Due now</span><b>${money(t.total)}</b></div></div><p class="muted small" style="margin:-4px 0 8px">Supplier shipping is split across everyone in the block. We'll send your share once it ships.</p>
+<div class="sum"><div class="r"><span>Kits</span><b>${money(t.sub)}</b></div><div class="r"><span>Shipping (flat)</span><b>${money(t.ship)}</b></div><div class="r tot"><span>Due now</span><b>${money(t.total)}</b></div></div>
 <p class="addr small">${addr ? `Ships to: ${esc(addr)} · <a href="account.html#profile">Change</a>` : `<span style="color:var(--bad)">Add your shipping address first.</span> <a href="account.html#profile">Add it</a>`}</p>
 <h3 class="kick" style="margin:14px 0 6px">Pay with</h3><div class="pm">${methods.map(m => `<label><input type="radio" name="vpm" value="${esc(m.label)}"${m.label === pay ? " checked" : ""}><span>${esc(P.payLabel ? P.payLabel(m) : m.label)}</span></label>`).join("") || `<p class="muted small">Payment options are loading. Close and try again.</p>`}</div>
 <label class="form" style="display:block;margin-top:10px"><span class="sr">Order notes</span><textarea data-vnotes placeholder="Notes for Jeff (optional)" style="width:100%;min-height:56px">${esc(notes)}</textarea></label>
@@ -186,10 +189,10 @@ ${groupBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (
       if (error) throw error;
       const orderNo = data.order_number || data.id;
       // order email (same branded email as the shop; never blocks the order)
-      try { await P.postEmail(P.emailPayload({ id: data.id, order_number: data.order_number, created_at: data.created_at }, { customerName: data.name || me.name || "", customerEmail: data.email, items: ls.map(l => ({ product_key: null, product_name: l.x.name, product_strength: [l.x.amount, unit(l.x)].filter(Boolean).join(" · "), quantity: l.n, unit_price: Number(l.x.price), line_total: P.round(Number(l.x.price) * l.n) })), subtotal: data.subtotal, discount: 0, shipping: 0, total: data.total, paymentMethod: pay, deliveryMethod: "Shipping" }, { shippingLabel: "Billed later" })); } catch {}
+      try { await P.postEmail(P.emailPayload({ id: data.id, order_number: data.order_number, created_at: data.created_at }, { customerName: data.name || me.name || "", customerEmail: data.email, items: ls.map(l => ({ product_key: null, product_name: l.x.name, product_strength: [l.x.amount, unit(l.x)].filter(Boolean).join(" · "), quantity: l.n, unit_price: Number(l.x.price), line_total: P.round(Number(l.x.price) * l.n) })), subtotal: data.subtotal, discount: 0, shipping: Number(data.shipping) || 0, total: data.total, paymentMethod: pay, deliveryMethod: "Shipping" })); } catch {}
       bag = {}; saveBag(); notes = ""; P.closeSheet(); loadStats().catch(() => {});
       const card = await P.payCard(pay, data.total, orderNo, data.id).catch(() => "");
-      el().innerHTML = `<div class="vdone"><span class="kick">Order placed</span><h1 class="serif">Thanks${me.name ? `, ${esc(String(me.name).split(/\s+/)[0])}` : ""}</h1><p class="muted">Order <b>${esc(orderNo)}</b> · ${money(data.total)} for ${count(ls.map(l => l.x), ls.reduce((s, l) => s + l.n, 0))}. We emailed you a copy. Send payment below and we'll add it to the next block. Your share of shipping is billed once it ships.</p>${card}
+      el().innerHTML = `<div class="vdone"><span class="kick">Order placed</span><h1 class="serif">Thanks${me.name ? `, ${esc(String(me.name).split(/\s+/)[0])}` : ""}</h1><p class="muted">Order <b>${esc(orderNo)}</b> · ${money(data.total)} for ${count(ls.map(l => l.x), ls.reduce((s, l) => s + l.n, 0))}. We emailed you a copy. Send payment below and we'll add it to the next block.</p>${card}
 <div class="pinvb" style="margin-top:14px"><button class="btn ghost" type="button" data-gback>Back to my price sheet</button><a class="btn ghost" href="account.html#orders">My orders</a></div></div>`;
     } catch (err) { st.textContent = err.message || "Couldn't place the order. Try again."; st.className = "status bad"; btn.disabled = false; }
     busy = false;
