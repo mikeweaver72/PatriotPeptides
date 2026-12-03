@@ -5,7 +5,7 @@
 //   placed   {group_id}  owner signed in    -> each member: "Your group order is placed" with their order #, total and how to pay (+ their linked orders)
 //   linked   {group_id}  owner signed in    -> partners with linked orders: "Your order is in the group order" (no payment ask)
 // Each partner gets their own email (never a shared To/CC), so nobody sees another partner. Deploy with verify_jwt off.
-// v5 (Dec 3 2026): flat $25 partner shipping (ppu_partner_ship_fee) named in the confirm email and shown as its own line in the placed email.
+// v5 (Dec 3 2026): flat partner shipping (ppu_partner_ship_fee, owner setting) named in the confirm email and shown as its own line in the placed email.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 
 const SB = Deno.env.get("SUPABASE_URL") || "", SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -85,9 +85,9 @@ async function announce(g: Rec) {
   return out;
 }
 async function confirm(g: Rec, pt: Rec) {
-  const ls = await linesFor(g, pt);
+  const ls = await linesFor(g, pt), fee = Number(await rest("rpc/ppu_partner_ship_fee", { method: "POST", body: "{}" }).catch(() => 25)) || 0;
   if (!ls.length) return send(pt.email, `You're out of ${name(g)}`, shell(`${pill("Group order")}${h1("You're not on this one")}${p(`Hi ${esc(first(pt.name))}, you removed all your kits from ${esc(name(g))}. You can still add some until ${esc(when(g.cutoff_at))}.`)}${btn(link(g), "Add kits")}`, "No kits on this group order."), `You removed all your kits from ${name(g)}. Add some until ${when(g.cutoff_at)}: ${link(g)}`);
-  const html = shell(`${pill("Added to the group order", "#0f8a3b")}${h1("You're in")}${p(`Hi ${esc(first(pt.name))}, here's what you added to ${esc(name(g))}. <b>Nothing is charged now.</b> Once Jeff places the order, you'll get an email with your total and how to pay.`)}${linesHtml(ls)}<p style="margin:8px 0 0;font-size:13px;color:#6b7385">Shipping is a flat $25.00, added to your total when Jeff places the order.</p>${dates(g)}${btn(link(g), "Change my kits", "#0A1020")}`, `${ls.reduce((s, l) => s + l.qty, 0)} items on the ${day(g.order_date)} group order. Nothing charged yet.`);
+  const html = shell(`${pill("Added to the group order", "#0f8a3b")}${h1("You're in")}${p(`Hi ${esc(first(pt.name))}, here's what you added to ${esc(name(g))}. <b>Nothing is charged now.</b> Once Jeff places the order, you'll get an email with your total and how to pay.`)}${linesHtml(ls)}<p style="margin:8px 0 0;font-size:13px;color:#6b7385">${fee > 0 ? `Shipping is a flat ${money(fee)}, added to your total when Jeff places the order.` : "Shipping is free on this order."}</p>${dates(g)}${btn(link(g), "Change my kits", "#0A1020")}`, `${ls.reduce((s, l) => s + l.qty, 0)} items on the ${day(g.order_date)} group order. Nothing charged yet.`);
   return send(pt.email, `Your kits for ${name(g)}`, html, `Here's what you added to ${name(g)}. Nothing is charged now.\n\n${linesText(ls)}\n\nChange until ${when(g.cutoff_at)}: ${link(g)}`);
 }
 async function remind(only = "") { // only = a group id Jeff chose to remind now (skips the "about a day before" timing)

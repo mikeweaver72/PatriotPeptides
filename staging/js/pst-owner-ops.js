@@ -204,7 +204,7 @@ ${mails.length ? mails.map(x => { const ok = x.action_type === "email_sent", to 
   return `<div class="omrow ${ok ? "ok" : "bad"}"><span class="omic" aria-hidden="true">${ok ? "✓" : "✕"}</span><span><b>${esc(x.old_value || "Email")}</b><small>${ok ? "Sent" : "Failed"}${to ? ` to ${esc(to)}` : ""} · ${esc(new Date(x.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}${!ok && why ? ` · ${esc(why)}` : ""}</small></span></div>`; }).join("") : `<p class="muted small">No emails sent from the owner app for this order yet.</p>`}
 <p class="muted small" style="margin-top:8px">The order-received email goes out by itself when the customer checks out.</p></details>
 <details class="omore"><summary>More actions</summary>
-${st.k !== "dead" && !isLocked(o) ? btn("edit", "Edit items") : ""}${st.k !== "dead" && isLocked(o) && left > 0 ? btn("reduce", "Remove unshipped items") : ""}${st.k !== "dead" ? btn("comp", "+ Free items ($0)") : ""}
+${st.k !== "dead" && !isLocked(o) ? btn("edit", "Edit items") : ""}${st.k !== "dead" && !isLocked(o) ? btn("shipfee", `Change shipping (${money(Number(o.shipping || 0))})`) : ""}${st.k !== "dead" && isLocked(o) && left > 0 ? btn("reduce", "Remove unshipped items") : ""}${st.k !== "dead" ? btn("comp", "+ Free items ($0)") : ""}
 ${st.k !== "dead" && hist.length ? btn("unship", hist.length > 1 ? "Undo the last shipment" : "Undo shipment (not shipped after all)") : ""}${st.k === "unpaid" && o.payment_deadline_at ? btn("extend", "Give 24 more hours to pay") : ""}${btn("emails", "Email the customer…")}
 ${st.k !== "dead" && nm(pStatus(o)) === "paid" ? btn("refund", "Mark refunded", "danger") : ""}${st.k !== "dead" && st.k !== "done" ? btn("cancel", "Cancel order", "danger") : ""}
 <a class="btn ghost wide" href="admin.html">Open in full admin</a></details>
@@ -231,6 +231,7 @@ ${st.k !== "dead" && nm(pStatus(o)) === "paid" ? btn("refund", "Mark refunded", 
       if (a === "ship") return shipFlow(o);
       if (a === "label") return window.PPULabels ? PPULabels.open(o, labelApi()) : P.toast("Label buying isn't loaded. Refresh the app.");
       if (a === "edit") return editItemsFlow(o);
+      if (a === "shipfee") return shipFeeFlow(o);
       if (a === "reduce") return reduceFlow(o);
       if (a === "comp") return compFlow(o);
       if (a === "extend") return extendFlow(o);
@@ -550,6 +551,26 @@ ${po !== "(no PO number)" ? `<button class="btn ${un.length ? "ghost" : "primary
   const money2 = n => Math.round(Number(n || 0) * 100) / 100; // = his pstEditMoney
 
   /* ---- edit items on an unpaid order (= his pstSaveEditedItems; no email is sent) ---- */
+  // Dec 3 2026: set this order's shipping by hand (any order, store or vendor) before it's paid or packed. The total moves with it.
+  async function shipFeeFlow(o) {
+    if (isLocked(o)) { P.toast("Shipping can be changed before the order is paid or packed."); return; }
+    const was = Number(o.shipping || 0), oldTot = Number(o.total || 0), base = oldTot - was;
+    const w = P.sheet(`<form class="osheet" data-sff><h2 class="serif">Shipping · ${esc(o.order_number || "")}</h2><p class="muted small">Set the shipping on this order only. The order total changes with it. The customer isn't emailed; use "Email the customer…" to send the new total.</p>
+<label class="form" style="display:block">Shipping $<input type="number" name="fee" min="0" max="1000" step="0.01" inputmode="decimal" value="${was.toFixed(2)}" style="width:120px;margin-left:6px" autofocus></label>
+<div class="ntot" data-sftot></div><p class="status" data-sfs role="status"></p><button class="btn primary wide">Save shipping</button></form>`, { label: "Change shipping" });
+    const f = w.querySelector("[data-sff]"), tot = () => { const v = Number(f.fee.value); f.querySelector("[data-sftot]").innerHTML = `<div class="big"><span>New total</span><b>${Number.isFinite(v) && v >= 0 ? money(money2(base + v)) : "—"}</b></div><small class="muted">Was ${money(o.total)} with ${money(was)} shipping</small>`; };
+    tot(); f.addEventListener("input", tot);
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); const st = f.querySelector("[data-sfs]"), v = money2(Number(f.fee.value));
+      if (!(v >= 0 && v <= 1000)) { st.textContent = "Enter an amount from $0 to $1,000."; return; }
+      if (v === money2(was)) { P.closeSheet(); return; }
+      try {
+        await safeUpdate(o, { shipping: v, total: money2(base + v), updated_at: nowIso() });
+        await audit(o, `Shipping changed by ${adminName()}: ${money(was)} → ${money(v)} (total ${money(oldTot)} → ${money(money2(base + v))})`);
+        P.closeSheet(); return done(o, `Shipping set to ${money(v)}`);
+      } catch (err) { st.textContent = err.message || "Couldn't save."; }
+    });
+  }
   async function editItemsFlow(o) {
     if (isLocked(o)) { P.toast("Items can be edited before payment or packing. Use \"Remove unshipped items\" instead."); return; }
     const cat = (await P.client().from("product_catalog").select("*").order("display_name")).data || [];

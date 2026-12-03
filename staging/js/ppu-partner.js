@@ -15,7 +15,7 @@
   const lines = () => sheet.filter(x => bag[x.id] > 0).map(x => ({ x, n: bag[x.id] }));
   const state = () => P.stateCode(profile?.shipping_state || profile?.state || "");
   // Dec 3 2026: flat shipping on every partner order (direct, and each partner's part of a group order); the database adds the same fee
-  const SHIP = 25;
+  let SHIP = 25; // owner setting (owner app > Partners > Prices), read at load
   const totals = () => { const ls = lines(), sub = ls.reduce((s, l) => s + Number(l.x.price) * l.n, 0), n = ls.reduce((s, l) => s + l.n, 0); return { sub: P.round(sub), ship: n ? SHIP : 0, total: P.round(sub + (n ? SHIP : 0)), n, label: count(ls.map(l => l.x), n) }; };
   const kits = n => `${n} kit${n === 1 ? "" : "s"}`;
   // v7 (Nov 19 2026): items can be sold each (pens, cartridges: ppu_partner_prices.pack = 1) instead of kits of 10
@@ -42,6 +42,7 @@
     sheet = s.data || []; index(); methods = (m || []).filter(x => !P.isOtherPay?.(x.label));
     bag = loadBag(); Object.keys(bag).forEach(k => { if (!sheet.some(x => x.id === k) || !(bag[k] > 0)) delete bag[k]; }); saveBag();
     pay = pay || (methods.find(x => /venmo/i.test(x.id + x.label)) || methods[0] || {}).label || "";
+    try { const f = await P.client().rpc("ppu_partner_ship_fee"); if (f.data != null && !isNaN(Number(f.data))) SHIP = Number(f.data); } catch {}
     await loadGroups();
     const want = new URLSearchParams(location.search).get("group"), g = want && groups.find(x => x.id === want);
     if (g) return enterGroup(g);

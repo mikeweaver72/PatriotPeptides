@@ -6,7 +6,7 @@
   const P = window.PST, esc = P.esc, money = P.money;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const PORTAL = new URL("vendor.html", location.href).href; // same site the owner is on (staging links to staging)
-  let host = null, tab = "people", tiers = [], people = [], prices = [], stats = {}, tierPick = 2, tierFilter = 0, q = "";
+  let host = null, tab = "people", tiers = [], people = [], prices = [], stats = {}, tierPick = 2, tierFilter = 0, q = ""; let shipFee = 25;
   const tierName = id => tiers.find(t => t.id === id)?.name || `Tier ${id}`;
   const db = () => P.client();
 
@@ -16,6 +16,8 @@
     const err = t.error || p.error || s.error; if (err) throw err;
     tiers = t.data || []; people = p.data || []; prices = s.data || [];
     const st = await db().rpc("ppu_partner_stats"); stats = Object.fromEntries((st.data || []).map(x => [x.partner_id, x]));
+    // Dec 3 2026: flat shipping on every vendor order, set here (ppu_partner_settings.ship_fee)
+    const sf = await db().from("ppu_partner_settings").select("ship_fee").eq("id", 1).maybeSingle(); shipFee = sf.data ? Number(sf.data.ship_fee) : 25;
     if (!tiers.some(x => x.id === tierPick && x.has_prices)) tierPick = (tiers.find(x => x.has_prices) || {}).id || 2;
   }
 
@@ -135,6 +137,7 @@ ${isNew ? "" : `<div class="pinv"><p class="kick" style="margin:14px 0 6px">Invi
     const on = list.filter(x => x.active).length;
     $("[data-pbody]", host).innerHTML = `<div class="oseg ${pt.length === 2 ? "two" : "three"}" role="tablist" aria-label="Which price sheet">${pt.map(t => `<button type="button" class="${t.id === tierPick ? "on" : ""}" data-psheet="${t.id}">Tier ${t.id} · ${esc(t.name)}</button>`).join("")}</div>
 <div class="pmtop"><p class="muted small" style="margin:0;flex:1">${on} of ${list.length} items showing to ${esc(tierName(tierPick))}s. Prices are per 10-vial kit unless an item is set to sell each (pens, cartridges). Changes save as you go.</p><button class="btn primary sm" type="button" data-pnew>+ Add item</button></div>
+<div class="pmtop pship"><label for="pshipfee"><b>Shipping per vendor order</b><small class="muted">Flat, added to every vendor order and to each vendor's part of a group order. Every tier. $0 = free.</small></label><span class="pprice">$<input id="pshipfee" type="number" step="0.01" min="0" max="500" inputmode="decimal" value="${shipFee.toFixed(2)}" data-pshipfee></span></div>
 <div class="pmtop"><input class="psearch" type="search" data-psearch placeholder="Search this sheet" value="${esc(q)}" aria-label="Search price sheet"><button class="btn ghost sm" type="button" data-pbulk>Adjust all</button></div>
 <div class="psheet">${shown.map(x => `<div class="prow${x.active ? "" : " off"}" data-prow="${esc(x.id)}"><span class="ptx"><b>${esc(x.name)}</b><small>${esc(x.amount || "")}${x.sku ? ` · ${esc(x.sku)}` : ""}</small><select class="ppack" data-ppack="${esc(x.id)}" aria-label="How ${esc(x.name)} is sold">${PACKS.map(([v, t]) => `<option value="${v}"${Number(x.pack ?? 10) === v ? " selected" : ""}>${t}</option>`).join("")}${PACKS.some(([v]) => v === Number(x.pack ?? 10)) ? "" : `<option value="${x.pack}" selected>Kit of ${x.pack}</option>`}</select></span>
 <label class="pprice"><span class="sr">Price for ${esc(x.name)} ${esc(x.amount || "")}</span>$<input type="number" step="0.01" min="0" inputmode="decimal" value="${Number(x.price).toFixed(2)}" data-pprice="${esc(x.id)}"></label>
@@ -193,6 +196,11 @@ ${isNew ? "" : `<div class="pinv"><p class="kick" style="margin:14px 0 6px">Invi
       prices = prices.filter(p => p.id !== x.id); drawSheets(); P.toast("Removed"); }
   }
   async function onChange(e) {
+    if (e.target.matches("[data-pshipfee]")) { const v = Math.round(Number(e.target.value) * 100) / 100;
+      if (!(v >= 0 && v <= 500)) { e.target.value = shipFee.toFixed(2); return say("Enter a shipping amount from $0 to $500."); }
+      const { error } = await db().from("ppu_partner_settings").update({ ship_fee: v, updated_at: new Date().toISOString() }).eq("id", 1);
+      if (error) { e.target.value = shipFee.toFixed(2); return say(error.message); }
+      shipFee = v; e.target.value = v.toFixed(2); return say(`Vendor shipping is now ${money(v)} per order. New orders use it right away.`, true); }
     const pk = e.target.closest("[data-ppack]");
     if (pk) { const x = prices.find(p => p.id === pk.dataset.ppack), v = Number(pk.value) || 10; const same = prices.filter(p => p.sku && p.sku === x.sku); // one setting per item across both tiers
       const { error } = await db().from("ppu_partner_prices").update({ pack: v, updated_at: new Date().toISOString() }).in("id", (same.length ? same : [x]).map(p => p.id));
