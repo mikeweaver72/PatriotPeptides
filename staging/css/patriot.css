@@ -794,3 +794,18 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 .pocrypto{margin:10px 0}.mpbox{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:8px}
 .mpbox small,.mprow small{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
 .mprow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+
+/* Dec 15 2026: orders split Website / Partners */
+.osrc{margin-bottom:6px}.osrcsum{margin:4px 0 8px}.opill.ptag{background:rgba(201,165,74,.18);color:var(--gold,#c9a54a);border-color:transparent}
+/* Dec 15 2026: group tracking (owner board + partner card) and partner lab tests */
+.gbtrack{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;display:grid;gap:8px}.gbtrack h3{margin:0;font-size:15px}.gbtrack h3 span{font-weight:400;color:var(--muted);font-size:12.5px;margin-left:6px}
+.gbtrow{display:flex;gap:8px;flex-wrap:wrap}.gbtrow select{flex:0 0 auto}.gbtrow input{flex:1 1 180px}.gbtrack>input{width:100%}
+.gtrks{display:grid;gap:6px;margin-top:8px}.gtrk{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:inherit;font-size:13.5px}
+.gtrk span{color:var(--muted);font-size:12px;min-width:92px}.gtrk b{flex:1;overflow-wrap:anywhere;font-weight:600}.gtrk i{font-style:normal;font-size:18px;color:var(--muted)}.gtrknote{display:block;color:var(--muted)}
+.vtests{margin:14px 0}.vth{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}.vth h2{margin:0;font-size:1.25rem}.vtcount{font-size:13px;color:var(--muted)}.vtcount b{color:inherit}
+.vtest{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}.vtest.in{border-color:var(--gold,#c9a54a)}
+.vtest>div{min-width:0}.vtest b{display:block}.vtest small{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.vtest .btn{flex:0 0 auto}
+.tcard{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;display:grid;gap:4px}.tcard header{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.tcard header b{display:block}
+.tmem summary{cursor:pointer;font-size:14px;margin:4px 0}.tmrow{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.tmrow>span:first-child{flex:1;min-width:0}.tmrow small{display:block;color:var(--muted);font-size:12px}
+.tpaid{display:flex;align-items:center;gap:4px;font-size:13px}.tact{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.ttally{margin:14px 0}.tth{display:flex;justify-content:space-between;align-items:center;gap:8px}.tth h3{margin:0;font-size:15px}

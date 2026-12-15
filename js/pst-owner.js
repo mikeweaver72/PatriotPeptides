@@ -46,7 +46,7 @@
 <div class="oquick"><button class="btn primary" type="button" data-q="neworder">${P.icon("plus", 16)} New order</button><button class="btn ghost" type="button" data-q="addcust">${P.icon("users", 16)} Add customer</button></div>
 <div data-vmbox></div><h2 class="serif osec">Needs you</h2><div data-attn></div>
 <h2 class="serif osec">Running low soon</h2><p class="muted small">Customers likely to run low in the next 10 days, based on their own reorder rhythm. A friendly text sells.</p><div data-due></div><p class="mlinks hlink"><button type="button" class="linkish" data-go-help>Something not right? Report it with a screenshot</button></p></section>
-<section class="opane" data-pane="orders" hidden><div class="pmtop"><input class="psearch" type="search" data-osearch placeholder="Search orders" aria-label="Search orders by name, order number or email"><button class="btn primary sm" type="button" data-q="neworder">+ New</button></div><div class="oseg" role="tablist" data-tabs></div><div data-list aria-live="polite"></div></section>
+<section class="opane" data-pane="orders" hidden><div class="pmtop"><input class="psearch" type="search" data-osearch placeholder="Search orders" aria-label="Search orders by name, order number or email"><button class="btn primary sm" type="button" data-q="neworder">+ New</button></div><div class="oseg three osrc" role="tablist" aria-label="Order source" data-srcs></div><div class="oseg" role="tablist" data-tabs></div><div data-list aria-live="polite"></div></section>
 <section class="opane" data-pane="products" hidden><div class="oseg five" role="tablist"><button class="on" type="button" data-psub="catalog">Catalog</button><button type="button" data-psub="wholesale">Wholesale</button><button type="button" data-psub="merch">Merch</button><button type="button" data-psub="stock">Stock</button><button type="button" data-psub="reorder">Reorder</button></div>
 <div data-pm><p class="muted small">Loading…</p></div><div data-whs hidden></div><div data-merchown hidden></div><div data-reorder hidden></div><div data-stock hidden><div class="pmtop"><p class="muted small" style="margin:0;flex:1">Purchase orders and the shelf</p><a class="btn ghost sm" href="#compare">Compare prices</a><button class="btn primary sm" type="button" data-newpo>+ New PO</button></div><div data-po></div><h2 class="serif osec">On the shelf</h2><p class="muted small" data-ssum></p><div class="schips" role="tablist" data-schips></div><input class="psearch" type="search" data-ssearch placeholder="Search products" aria-label="Search stock"><div data-slist><p class="muted small">Loading…</p></div><p class="muted small">Tap a product to correct its count.</p></div></section>
 <section class="opane" data-pane="customers" hidden><div data-custs></div></section>
@@ -196,16 +196,23 @@
     PSTOps.venmoMatches($("[data-vmbox]"));
     const n = attn.length, bd = $('[data-badge="orders"]'); if (bd) { bd.hidden = !n; bd.textContent = n > 99 ? "99+" : n; }
   }
+  // Dec 15 2026 (Jeff): website sales and partner orders (vendor portal + group orders, storefront = partner_portal) tracked apart
+  const isPartner = o => o.storefront === "partner_portal";
+  let src = "all"; try { src = localStorage.getItem("ppu_osrc") || "all"; } catch {}
+  const SRC = { all: ["All", () => true], web: ["Website", o => !isPartner(o)], partner: ["Partners", isPartner] };
   function drawOrders() {
-    const q = oq.trim().toLowerCase();
+    const q = oq.trim().toLowerCase(), inSrc = SRC[src]?.[1] || SRC.all[1], pool = orders.filter(inSrc);
+    $("[data-srcs]").innerHTML = Object.entries(SRC).map(([k, [l, f]]) => { const live = orders.filter(o => f(o) && !dead(o)); return `<button class="${k === src ? "on" : ""}" type="button" role="tab" aria-selected="${k === src}" data-src="${k}">${l} <i>${live.length}</i></button>`; }).join("");
     $("[data-tabs]").hidden = !!q;
-    $("[data-tabs]").innerHTML = Object.entries(TABS).map(([k, v]) => { const n = k !== "all" ? orders.filter(v.f).length : 0; return `<button class="${k === tab ? "on" : ""}" type="button" role="tab" aria-selected="${k === tab}" data-tab="${k}">${v.s || v.t}${n ? ` <i>${n}</i>` : ""}</button>`; }).join("");
-    const list = (q ? orders.filter(o => `${o.customer_name || ""} ${o.shipping_name || ""} ${o.order_number || ""} ${o.customer_email || ""}`.toLowerCase().includes(q)) : orders.filter(TABS[tab].f)).slice(0, 80);
-    $("[data-list]").innerHTML = list.length ? list.map(card).join("") : `<div class="empty">${P.icon(q ? "search" : "check", 28)}<p>${q ? "No orders match that." : "Nothing here. Nice."}</p></div>`;
+    $("[data-tabs]").innerHTML = Object.entries(TABS).map(([k, v]) => { const n = k !== "all" ? pool.filter(v.f).length : 0; return `<button class="${k === tab ? "on" : ""}" type="button" role="tab" aria-selected="${k === tab}" data-tab="${k}">${v.s || v.t}${n ? ` <i>${n}</i>` : ""}</button>`; }).join("");
+    const list = (q ? pool.filter(o => `${o.customer_name || ""} ${o.shipping_name || ""} ${o.order_number || ""} ${o.customer_email || ""}`.toLowerCase().includes(q)) : pool.filter(TABS[tab].f)).slice(0, 80);
+    const m0 = new Date(new Date().getFullYear(), new Date().getMonth(), 1), mo = pool.filter(o => !dead(o) && new Date(o.created_at) >= m0);
+    const head = src !== "all" && !q ? `<p class="muted small osrcsum">${SRC[src][0]} this month: <b>${mo.length}</b> order${mo.length === 1 ? "" : "s"} · <b>${sum(mo)}</b></p>` : "";
+    $("[data-list]").innerHTML = head + (list.length ? list.map(card).join("") : `<div class="empty">${P.icon(q ? "search" : "check", 28)}<p>${q ? "No orders match that." : "Nothing here. Nice."}</p></div>`);
   }
   function card(o) {
     const st = PSTOps.stage(o), n = (items[o.id] || []).reduce((s, i) => s + Number(i.quantity || 0), 0);
-    return `<article class="ocard" data-card="${o.id}"><button class="oh orow2" type="button" data-ord="${o.id}"><span class="or1"><b>${esc(PSTOps.custName(o))}</b><b class="ot">${money(o.total)}</b></span><span class="or2"><span class="opill sm ${st.cls}">${esc(st.t)}</span><span>${esc(o.order_number || "")} · ${ago(o.created_at)} · ${pickup(o) ? "Pickup" : "Ship"}${n ? ` · ${n} item${n === 1 ? "" : "s"}` : ""}${o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span></span></button></article>`;
+    return `<article class="ocard" data-card="${o.id}"><button class="oh orow2" type="button" data-ord="${o.id}"><span class="or1"><b>${esc(PSTOps.custName(o))}</b><b class="ot">${money(o.total)}</b></span><span class="or2"><span class="opill sm ${st.cls}">${esc(st.t)}</span>${isPartner(o) ? `<span class="opill sm ptag">Partner</span>` : ""}<span>${esc(o.order_number || "")} · ${ago(o.created_at)} · ${pickup(o) ? "Pickup" : "Ship"}${n ? ` · ${n} item${n === 1 ? "" : "s"}` : ""}${o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span></span></button></article>`;
   }
   function texts(o) {
     const n = first(o), no = o.order_number || "", t = money(o.total);
@@ -520,6 +527,7 @@ ${stale.length ? `<div class="notice">${stale.length} protocol${stale.length ===
     const g = t.closest("[data-go]"); if (g) { go(g.dataset.go); return; }
     const ot = t.closest("[data-otab]"); if (ot) { tab = ot.dataset.otab; oq = ""; const s = $("[data-osearch]"); if (s) s.value = ""; go("orders"); drawOrders(); return; }
     const tb = t.closest("[data-tab]"); if (tb) { tab = tb.dataset.tab; drawOrders(); return; }
+    const sr = t.closest("[data-src]"); if (sr) { src = sr.dataset.src; try { localStorage.setItem("ppu_osrc", src); } catch {} drawOrders(); return; }
     const sfb = t.closest("[data-sf]"); if (sfb) { sfilter = sfb.dataset.sf; drawShelf(); return; }
     const psb = t.closest("[data-psub]"); if (psb) { sub(psb.dataset.psub); return; }
     const mo = t.closest("[data-more]"); if (mo) { moreSub(mo.dataset.more); return; }

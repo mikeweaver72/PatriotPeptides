@@ -383,6 +383,14 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
       client().rpc("pst_track", { p }).then(() => {}, () => {});
     } catch {}
   }
+  // Dec 15 2026: carrier tracking page for a number (carrier given, or guessed from the number's shape; anything else → 17TRACK, which covers international mail)
+  function trackLink(num, carrier) {
+    const n = String(num || "").replace(/\s+/g, ""), e = encodeURIComponent(n); let c = String(carrier || "").toLowerCase();
+    if (!c || c === "other") c = /^1Z/i.test(n) ? "ups" : /^(\d{12}|\d{15})$/.test(n) ? "fedex" : /^(9[2-5]\d{18,24}|\d{20,22}|[A-Z]{2}\d{9}US)$/i.test(n) ? "usps" : /^\d{10}$/.test(n) ? "dhl" : c || "any";
+    return c.includes("ups") ? `https://www.ups.com/track?tracknum=${e}` : c.includes("fedex") ? `https://www.fedex.com/fedextrack/?trknbr=${e}`
+      : c.includes("usps") ? `https://tools.usps.com/go/TrackConfirmAction?tLabels=${e}` : c.includes("dhl") ? `https://www.dhl.com/us-en/home/tracking/tracking-express.html?submit=1&tracking-id=${e}`
+      : `https://t.17track.net/en#nums=${e}`;
+  }
   function addToCart(key, n = 1) { track("add_to_bag", { key, qty: n }); const c = readCart(), e = c.find(i => i.key === key); if (e) e.quantity += n; else c.push({ key, quantity: n }); writeCart(c); }
   function setQty(key, n) { n = Math.min(9999, Math.max(0, Math.floor(Number(n) || 0))); writeCart(readCart().map(i => i.key === key ? { ...i, quantity: n } : i).filter(i => i.quantity > 0)); }
   const count = () => readCart().reduce((s, i) => s + i.quantity, 0);
@@ -1305,5 +1313,6 @@ ${rows.length ? `<div class="mbl">${rows.map(r => `<div class="mbr${r.key === ad
     products, groups, cycles, suggestDays, myHistory, myProducts, isDone, handedOff, stageOf, vialLiquid, paidNotice, gIn, gBest, gMin, unitPrice, onSale, qty, stock, focuses, isBlend, titleParts, productUrl, coaHref, vial, cmpProduct,
     readCart, writeCart, addToCart, setQty, count, refreshCount, cartRows, reminders, setReminder,
     photo: () => VIAL_ON, vialStudio, bakeBottle, vialSig, vialColorName, LABEL_COLORS, track, validateDiscount, discountAmount, payDiscount, payLabel, OTHER_PAY, isOtherPay, backordersOn, creditBalance, freeVials, choiceRewards, paymentMethods, payCard, submitOrder, venmoLink, openAvailability,
+    trackLink,
     icon, toast, sheet, closeSheet, saved, isSaved, toggleSaved, heart, recordRecent, recent, badges, gkey, miniBag, addAndShow, openSearch, install, canPrompt, promptInstall, pushSupported, pushState, enablePush, disablePush, getPrefs, setPref, testPush, openInbox, refreshBell, notifyPanel, PREFS, emailPayload, postEmail };
 })();
