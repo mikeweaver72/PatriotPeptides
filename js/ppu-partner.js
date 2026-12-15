@@ -8,6 +8,7 @@
   const P = window.PST, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], esc = P.esc, money = P.money;
   const BAGKEY = "ppu_partner_bag_v1";
   let me = null, user = null, profile = null, sheet = [], bag = {}, q = "", methods = [], pay = "", notes = "", busy = false, stats = null;
+  let tests = { tests: [] }; // Dec 15 2026: weekly lab tests runners + vendors can join (ppu_tests_mine / ppu_test_join)
   let groups = [], grp = null, nbag = {}, gpay = "", gnotes = ""; // group order mode: bag holds the group lines, nbag the normal bag
   const el = () => $("[data-portal]");
   const loadBag = () => { try { const b = JSON.parse(localStorage.getItem(BAGKEY) || "{}"); return b && typeof b === "object" ? b : {}; } catch { return {}; } };
@@ -43,7 +44,7 @@
     bag = loadBag(); Object.keys(bag).forEach(k => { if (!sheet.some(x => x.id === k) || !(bag[k] > 0)) delete bag[k]; }); saveBag();
     pay = pay || (methods.find(x => /venmo/i.test(x.id + x.label)) || methods[0] || {}).label || "";
     try { const f = await P.client().rpc("ppu_partner_ship_fee"); if (f.data != null && !isNaN(Number(f.data))) SHIP = Number(f.data); } catch {}
-    await loadGroups();
+    await Promise.all([loadGroups(), loadTests().catch(() => {})]);
     const want = new URLSearchParams(location.search).get("group"), g = want && groups.find(x => x.id === want);
     if (g) return enterGroup(g);
     draw(); recent();
@@ -55,6 +56,23 @@
   const when = t => new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles", timeZoneName: "short" });
   const gName = g => g.title ? `${g.title} · ${day(g.order_date)}` : `Group order · ${day(g.order_date)}`;
   const gSum = g => (g.lines || []).reduce((s, l) => s + Number(l.price) * l.qty, 0), gKits = g => (g.lines || []).reduce((s, l) => s + l.qty, 0), gCount = g => count(g.lines || [], gKits(g));
+  async function loadTests() { const r = await P.client().rpc("ppu_tests_mine"); if (!r.error && r.data) tests = r.data; }
+  function testsBanner() {
+    const list = tests.tests || []; if (!list.length && !tests.this_month) return "";
+    const by = t => t.join_by ? new Date(t.join_by).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    return `<section class="vtests"><div class="vth"><h2 class="serif">Lab tests</h2><span class="vtcount"><b>${Number(tests.this_month || 0)}</b> joined this month${tests.last_month ? ` · ${tests.last_month} last month` : ""}</span></div>
+${list.length ? list.map(t => `<div class="vtest${t.joined ? " in" : ""}"><div><span class="kick">${t.status === "results" ? "Results in" : t.open ? `Week of ${esc(day(t.test_week))}` : "Closed"}</span><b>${esc(t.title)}</b>
+<small>${esc([t.compound && `${t.compound}${t.strength ? " " + t.strength : ""}`, t.lab, t.tests].filter(Boolean).join(" · "))}</small>
+${t.note ? `<small>${esc(t.note)}</small>` : ""}<small>${[t.cost_each != null ? `${money(t.cost_each)} each` : "", t.open && t.join_by ? `Join by ${esc(by(t))}` : "", t.spots_left != null && t.open ? `${t.spots_left} spot${t.spots_left === 1 ? "" : "s"} left` : "", t.joined ? (t.paid ? "Paid" : t.cost_each ? "Not paid yet" : "") : ""].filter(Boolean).join(" · ")}</small>
+${t.joined && t.results_url ? `<a class="btn ghost sm" href="${esc(t.results_url)}" target="_blank" rel="noopener">View results</a>` : ""}</div>
+${t.open ? (t.joined ? `<button class="btn ghost sm" type="button" data-tleave="${esc(t.id)}"${t.paid ? " disabled title=\"Paid, so ask Jeff to take you off\"" : ""}>You're in · Leave</button>` : t.spots_left === 0 ? `<span class="gchip">Full</span>` : `<button class="btn primary sm" type="button" data-tjoin="${esc(t.id)}">Join</button>`) : t.joined ? `<span class="gchip ok">You're in</span>` : ""}</div>`).join("") : `<p class="muted small">No tests open right now.</p>`}</section>`;
+  }
+  async function joinTest(id, on, btn) {
+    if (btn) btn.disabled = true;
+    const { error } = await P.client().rpc("ppu_test_join", { p_test: id, p_join: on });
+    if (error) { P.toast(error.message || "Couldn't update that test."); if (btn) btn.disabled = false; return; }
+    await loadTests().catch(() => {}); P.toast(on ? "You're in. Jeff will share the results when they're back." : "You're off this test."); draw();
+  }
   async function loadGroups() { const r = await P.client().rpc("ppu_group_mine"); groups = Array.isArray(r.data) ? r.data : []; }
   function groupBanner() {
     if (!groups.length) return "";
@@ -64,7 +82,10 @@
         : g.open ? (n ? `You're in: ${gCount(g)} · ${money(sub)}. Change until ${esc(when(g.cutoff_at))}.` : `Add your kits by ${esc(when(g.cutoff_at))}. Nothing is charged until Jeff places it.`)
         : (n ? `Changes closed. Your ${gCount(g)} (${money(sub)}) go in when Jeff places it.` : `Changes closed ${esc(when(g.cutoff_at))}.`);
       const act = placed ? `<button class="btn primary sm" type="button" data-gpay="${esc(g.id)}">Pay ${money(due)}</button>` : g.open ? `<button class="btn primary sm" type="button" data-gopen="${esc(g.id)}">${n ? "Change my kits" : "Add to this order"}</button>` : n ? `<button class="btn ghost sm" type="button" data-gopen="${esc(g.id)}">View</button>` : "";
-      return `<div class="gcard${placed ? " placed" : g.open ? "" : " closed"}"><div><span class="kick">${placed ? "Group order placed" : "Group order"}</span><b>${esc(gName(g))}</b><small>${line}</small></div>${act}</div>`;
+      // Dec 15 2026: the block's shipment tracking (set by Jeff) and this partner's own order tracking, each a tap to the carrier's page
+      const tk = (num, car, label) => num ? `<a class="gtrk" href="${esc(P.trackLink(num, car))}" target="_blank" rel="noopener"><span>${label}</span><b>${esc(car || "Track")} · ${esc(num)}</b><i aria-hidden="true">›</i></a>` : "";
+      const trk = placed ? tk(g.tracking_number, g.tracking_carrier, "Group shipment") + (g.tracking_note ? `<small class="gtrknote">${esc(g.tracking_note)}</small>` : "") + tk(g.my_tracking_number, g.my_tracking_carrier, "Your package") : "";
+      return `<div class="gcard${placed ? " placed" : g.open ? "" : " closed"}${trk ? " hastrk" : ""}"><div><span class="kick">${placed ? "Group order placed" : "Group order"}</span><b>${esc(gName(g))}</b><small>${line}</small>${trk ? `<div class="gtrks">${trk}</div>` : ""}</div>${act}</div>`;
     }).join("")}</div>`;
   }
   function enterGroup(g) {
@@ -140,7 +161,7 @@ ${stats ? `<div class="pstats"><div><small>Earned</small><b>${money(stats.earned
     return t.n ? `<div class="vbar"><span><b>${t.label}</b><small>${money(t.sub)} + ${money(t.ship)} flat shipping</small></span><button class="btn primary" type="button" data-vreview>Review order · ${money(t.total)}</button></div>` : ""; }
   function draw() {
     el().innerHTML = `<div class="phead"><span class="ptier t${me.tier}">${me.tier}</span><div><span class="kick">Tier ${me.tier} · ${esc(me.tier_name)}${me.company ? ` · ${esc(me.company)}` : ""}</span><h1 class="serif">Your price sheet</h1></div></div>
-${groupBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (pens and other items marked "each" are per piece) and for your account only. Orders go out with the next twice-monthly block. Shipping is a flat ${money(SHIP)} per order.</p>
+${groupBanner()}${testsBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (pens and other items marked "each" are per piece) and for your account only. Orders go out with the next twice-monthly block. Shipping is a flat ${money(SHIP)} per order.</p>
 <input class="psearch" type="search" data-vsearch placeholder="Search ${sheet.length} products" aria-label="Search your price sheet" value="${esc(q)}">
 <div class="vlist" data-vlist>${sheet.map(rowHtml).join("") || `<p class="muted">Your price sheet is being set up. Check back soon.</p>`}</div>
 <div data-vbar>${barHtml()}</div><div data-vrecent></div>`;
@@ -204,7 +225,9 @@ ${groupBanner()}${progress()}<p class="muted small">Prices are per 10-vial kit (
       if (e.target.closest("[data-greview]")) reviewGroup();
       const go = e.target.closest("[data-gopen]"); if (go) { const g = groups.find(x => x.id === go.dataset.gopen); if (g) enterGroup(g); }
       if (e.target.closest("[data-gback]")) leaveGroup();
-      const gp = e.target.closest("[data-gpay]"); if (gp) payGroup(gp.dataset.gpay); };
+      const gp = e.target.closest("[data-gpay]"); if (gp) payGroup(gp.dataset.gpay);
+      const tj = e.target.closest("[data-tjoin]"); if (tj) joinTest(tj.dataset.tjoin, true, tj);
+      const tl = e.target.closest("[data-tleave]"); if (tl && confirm("Leave this test?")) joinTest(tl.dataset.tleave, false, tl); };
     el().oninput = e => { if (e.target.matches("[data-vsearch]")) { q = e.target.value.trim().toLowerCase(); filter(); } };
     el().onchange = e => { if (e.target.matches("[data-vn]")) setN(e.target.dataset.vn, e.target.value); };
   }

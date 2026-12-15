@@ -4,6 +4,7 @@
 //   remind   {}          x-hook-key (cron) or owner -> once per group, about a day before the cutoff, to every Runner + Vendor
 //   placed   {group_id}  owner signed in    -> each member: "Your group order is placed" with their order #, total and how to pay (+ their linked orders)
 //   linked   {group_id}  owner signed in    -> partners with linked orders: "Your order is in the group order" (no payment ask)
+//   tracking {group_id}  owner signed in    -> everyone with an order in the group: shipment tracking (v7, Dec 15 2026)
 // Each partner gets their own email (never a shared To/CC), so nobody sees another partner. Deploy with verify_jwt off.
 // v5 (Dec 3 2026): flat partner shipping (ppu_partner_ship_fee, owner setting) named in the confirm email and shown as its own line in the placed email.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
@@ -133,6 +134,39 @@ async function linkedOnly(g: Rec, byP: Map<string, Rec[]>, skip: Set<string>) {
   }
   return out;
 }
+// v7 (Dec 15 2026): tracking {group_id} owner -> everyone with an order in the group (members + linked orders): the block's shipment
+// tracking with a tap to the carrier page, plus their own order # and package tracking when Jeff has shipped theirs.
+function trackLink(num: string, carrier = "") {
+  const n = String(num || "").replace(/\s+/g, ""), e = encodeURIComponent(n); let c = String(carrier || "").toLowerCase();
+  if (!c || c === "other") c = /^1Z/i.test(n) ? "ups" : /^(\d{12}|\d{15})$/.test(n) ? "fedex" : /^(9[2-5]\d{18,24}|\d{20,22}|[A-Z]{2}\d{9}US)$/i.test(n) ? "usps" : /^\d{10}$/.test(n) ? "dhl" : c || "any";
+  return c.includes("ups") ? `https://www.ups.com/track?tracknum=${e}` : c.includes("fedex") ? `https://www.fedex.com/fedextrack/?trknbr=${e}`
+    : c.includes("usps") ? `https://tools.usps.com/go/TrackConfirmAction?tLabels=${e}` : c.includes("dhl") ? `https://www.dhl.com/us-en/home/tracking/tracking-express.html?submit=1&tracking-id=${e}`
+    : `https://t.17track.net/en#nums=${e}`;
+}
+async function tracking(g: Rec) {
+  if (!g.tracking_number) throw new Error("Add the tracking number first.");
+  const url = trackLink(g.tracking_number, g.tracking_carrier || ""), carrier = g.tracking_carrier && g.tracking_carrier !== "Other" ? g.tracking_carrier : "Tracking";
+  const ms = await rest(`ppu_group_members?group_id=eq.${g.id}&order_id=not.is.null&select=partner_id,order_id`) as Rec[];
+  const byP = await linkedByPartner(g).catch(() => new Map<string, Rec[]>()), who = new Map<string, { pt: Rec; orders: Rec[] }>();
+  for (const m of ms) {
+    const pt = (await rest(`ppu_partners?id=eq.${m.partner_id}&select=id,name,email`))?.[0]; if (!pt?.email) continue;
+    const o = (await rest(`orders?id=eq.${m.order_id}&select=order_number,tracking_number,tracking_carrier`))?.[0];
+    who.set(pt.id, { pt, orders: o ? [o] : [] });
+  }
+  for (const [pid, list] of byP) { const w = who.get(pid) || { pt: list[0].pt, orders: [] }; const os = await rest(`orders?id=in.(${list.map(o => o.id).join(",")})&select=order_number,tracking_number,tracking_carrier`) as Rec[]; w.orders.push(...os); if (w.pt?.email) who.set(pid, w); }
+  const out = [];
+  for (const [pid, { pt, orders }] of who) {
+    const own = orders.filter(o => o.tracking_number);
+    const html = shell(`${pill("On the way", "#0f8a3b")}${h1("Your group order is on the way")}${p(`Hi ${esc(first(pt.name))}, ${esc(name(g))} has shipped${orders.length ? ` (your order${orders.length === 1 ? "" : "s"} ${esc(orders.map(o => o.order_number).join(", "))})` : ""}. Tap below to follow it.`)}
+${box(`<p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#12266E">Group shipment</p><p style="margin:0;font-size:18px;font-weight:800;color:#0A1020;word-break:break-all">${esc(carrier)} · ${esc(g.tracking_number)}</p>${g.tracking_note ? `<p style="margin:8px 0 0;font-size:14px;color:#4a5563">${esc(g.tracking_note)}</p>` : ""}`)}${btn(url, "Track the shipment")}
+${own.length ? box(`<p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#0f8a3b">Your package</p>${own.map(o => `<p style="margin:6px 0 0;font-size:15px"><a href="${esc(trackLink(o.tracking_number, o.tracking_carrier || ""))}" style="color:#12266E;font-weight:700">${esc(o.tracking_carrier || "Track")} · ${esc(o.tracking_number)}</a> <span style="color:#6b7385">(${esc(o.order_number)})</span></p>`).join("")}`) : ""}
+<p style="margin:14px 0 0;font-size:13px;color:#6b7385;text-align:center">It's also on your partner page: <a href="${SITE}/vendor.html" style="color:#12266E">${SITE.replace(/^https?:\/\//, "")}/vendor.html</a></p>`, `${carrier} ${g.tracking_number}`);
+    const text = `Your group order is on the way.\n${name(g)}\n${carrier}: ${g.tracking_number}\nTrack it: ${url}${g.tracking_note ? `\n${g.tracking_note}` : ""}${own.length ? `\n\nYour package:\n${own.map(o => `${o.order_number}: ${o.tracking_number} ${trackLink(o.tracking_number, o.tracking_carrier || "")}`).join("\n")}` : ""}`;
+    out.push({ partner: pid, ...(await send(pt.email, `On the way: ${name(g)} · ${carrier} ${g.tracking_number}`, html, text)) });
+  }
+  await rest(`ppu_group_orders?id=eq.${g.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ tracking_emailed_at: new Date().toISOString() }) }).catch(() => {});
+  return out;
+}
 async function placed(g: Rec) {
   if (g.status !== "submitted") throw new Error("Submit the group order first.");
   const ms = await rest(`ppu_group_members?group_id=eq.${g.id}&order_id=not.is.null&select=partner_id,order_id,payment_method`) as Rec[];
@@ -165,6 +199,7 @@ serve(async req => {
     }
     if (!u) return json({ ok: false, error: "Sign in first." }, 401);
     if (b.action === "announce") { if (!(await isOwner(u.id))) return json({ ok: false, error: "Owners only." }, 403); return json({ ok: true, sent: await announce(await group(b.group_id)) }); }
+    if (b.action === "tracking") { if (!(await isOwner(u.id))) return json({ ok: false, error: "Owners only." }, 403); return json({ ok: true, sent: await tracking(await group(b.group_id)) }); }
     if (b.action === "linked") { if (!(await isOwner(u.id))) return json({ ok: false, error: "Owners only." }, 403); const g = await group(b.group_id); return json({ ok: true, sent: await linkedOnly(g, await linkedByPartner(g), new Set()) }); }
     if (b.action === "placed") { if (!(await isOwner(u.id))) return json({ ok: false, error: "Owners only." }, 403); return json({ ok: true, sent: await placed(await group(b.group_id)) }); }
     if (b.action === "confirm") {
