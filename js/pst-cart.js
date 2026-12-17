@@ -18,9 +18,11 @@
     const live = rows.filter(r => r.product);
     const sub = round(live.reduce((s, r) => s + P.unitPrice(r.product) * r.quantity, 0));
     const q = live.length ? P.shipQuote(live.map(r => r.product), profile?.shipping_state || profile?.state || "", sub, speed, !!discount?.free_shipping) : { ship: 0 }, ship = q.ship;
-    const kit = P.kitInfo(live.map(r => ({ p: r.product, q: r.quantity, t: P.unitPrice(r.product) * r.quantity }))), kd = kit.amount;
+    const items = live.map(r => ({ p: r.product, q: r.quantity, t: P.unitPrice(r.product) * r.quantity }));
+    const kit = P.kitInfo(items), kd = kit.amount;
     const pm = methods.find(m => m.label === pay), pd = P.payDiscount(sub - kd, pm, discount);
-    const disc = P.discountAmount(sub - kd, discount), total = Math.max(0, round(sub + ship - kd - disc - pd));
+    // Dec 17 2026: a code only comes off items that aren't already discounted (sale price or kit savings)
+    const disc = P.discountAmount(P.codeBase(items), discount), total = Math.max(0, round(sub + ship - kd - disc - pd));
     const cr = applyCredit ? Math.min(credit, total) : 0;
     return { q, sub, ship, kit, kd, disc, pd, pm, total, cr, due: Math.max(0, round(total - cr)) };
   }
@@ -224,7 +226,8 @@ ${r.backorder?.length ? `<p class="holdnote">${P.icon("box", 15)} ${r.backorder.
   document.addEventListener("submit", async e => {
     if (!e.target.matches("[data-codeform]")) return; e.preventDefault();
     const stat = $("[data-codestat]"), b = e.target.querySelector("button"); b.disabled = true; stat.textContent = "Checking…"; stat.className = "status";
-    try { discount = await P.validateDiscount(e.target.code.value); ss.set("ppu_discount", discount); redrawSide(); }
+    try { discount = await P.validateDiscount(e.target.code.value); ss.set("ppu_discount", discount); redrawSide();
+      if (!discount.free_shipping && totals().disc <= 0) P.toast("Your bag already has kit savings or sale prices. Codes only come off items that aren't already discounted."); }
     catch (err) { stat.textContent = err.message || "That code isn't valid."; stat.className = "status bad"; b.disabled = false; }
   });
   document.addEventListener("DOMContentLoaded", () => { if (document.body.dataset.page === "cart") load(); });

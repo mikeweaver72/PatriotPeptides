@@ -587,6 +587,19 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     if (speed === "express") return { ship: CFG.expressRate, wholesale: false, express: true, speed: "express" };
     return { ship: sub >= CFG.freeShip ? 0 : CFG.shipRate, wholesale: false, speed: "standard" };
   }
+  /* Dec 17 2026 (Jeff): no doubling up. A discount code only works on items that aren't already discounted:
+     not on sale, not in a Build-A-Kit tier that's active in this bag, and not BAC water at its kit tier.
+     items: [{p, q, t}] as kitInfo takes them. Returns the dollar amount a code may come off. */
+  const kitEligible = p => !!p && !isMerch(p) && !/^suppl|wholesale/i.test(p.category || "") && !/10-vial/i.test(p.strength || "");
+  function codeBase(items) {
+    const k = kitInfo(items);
+    return round(items.reduce((s, i) => {
+      if (!i.p || onSale(i.p)) return s;
+      if (k.peptideAmount > 0 && kitEligible(i.p)) return s;
+      if (k.bacAmount > 0 && isBac(i.p)) return s;
+      return s + Number(i.t || 0);
+    }, 0));
+  }
   function discountAmount(sub, d) {
     const base = Math.max(0, Number(sub || 0)); if (!d || base <= 0) return 0;
     const t = String(d.discount_type || "").toLowerCase(), pc = Math.max(0, d.percent_off || 0), am = Math.max(0, d.amount_off || 0);
@@ -743,7 +756,7 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     const ship = sq.ship, express = sq.speed === "express";
     await kitCfg(true); // price the kit with Jeff's current settings
     const kit = kitInfo(priced), kitDisc = kit.amount;
-    const codeDisc = discountAmount(sub - kitDisc, discount), payDisc = payDiscount(sub - kitDisc, payMethod, discount);
+    const codeDisc = discountAmount(codeBase(priced), discount), payDisc = payDiscount(sub - kitDisc, payMethod, discount);
     const disc = round(codeDisc + payDisc + kitDisc);
     const total = round(sub + ship - disc);
     const short = priced.filter(i => i.q > qty(i.p)).map(i => `${i.p.display_name} ${i.p.strength || ""}`.trim() + `: ${qty(i.p)} ready now, ${i.q - qty(i.p)} on backorder`);
@@ -1370,7 +1383,7 @@ ${rows.length ? `<div class="mbl">${rows.map(r => `<div class="mbr${r.key === ad
 <a class="btn ghost wide" data-welgo href="login.html?code=WELCOME10" style="display:block;text-align:center;margin-bottom:10px">I have an account · Sign in</a>
 <label style="display:flex;align-items:center;gap:8px;font-size:13px;opacity:.8;margin:4px 0 8px"><input type="checkbox" data-welnever> Don't show this again</label>
 <button type="button" class="linkish" data-welno style="font-size:14px">No thanks</button>
-<p style="margin:10px 0 0;font-size:11px;opacity:.6">First order only, one per account. For research use only.</p></div>`;
+<p style="margin:10px 0 0;font-size:11px;opacity:.6">First order only, one per account. Applies to items not already discounted by kit savings or a sale. For research use only.</p></div>`;
       const close = () => { save(w.querySelector("[data-welnever]").checked ? { never: true } : { until: Date.now() + 14 * 864e5 }); w.remove(); document.removeEventListener("keydown", esc_); };
       const esc_ = e => { if (e.key === "Escape") close(); };
       w.addEventListener("click", e => {
@@ -1385,7 +1398,7 @@ ${rows.length ? `<div class="mbl">${rows.map(r => `<div class="mbr${r.key === ad
   window.PST = { kitCfg, kitRules, kitText, isMerch, merchProducts, allProducts, shipQuote, isWholesale, WS_ZONES, giftLines, flipper, mountFlip, activePromotions, vialCanvas, US_STATES, stateCode, stateSelect, kitInfo, SMS_CONSENT, usPhone, fmtPhone, PREVIEW, lockScroll, CFG, FOCUS, REMIND, $, $$, esc, money, round, params, store, fmtDate, isStandalone, isIOS, client, getUser, getProfile, isAdmin, customerName, firstName,
     products, groups, cycles, suggestDays, myHistory, myProducts, isDone, handedOff, stageOf, vialLiquid, paidNotice, gIn, gBest, gMin, unitPrice, onSale, qty, stock, focuses, isBlend, titleParts, productUrl, coaHref, vial, cmpProduct,
     readCart, writeCart, addToCart, setQty, count, refreshCount, cartRows, reminders, setReminder,
-    photo: () => VIAL_ON, vialStudio, bakeBottle, vialSig, vialColorName, LABEL_COLORS, track, validateDiscount, discountAmount, payDiscount, payLabel, OTHER_PAY, isOtherPay, backordersOn, creditBalance, freeVials, choiceRewards, paymentMethods, payCard, submitOrder, venmoLink, openAvailability,
+    photo: () => VIAL_ON, vialStudio, bakeBottle, vialSig, vialColorName, LABEL_COLORS, track, validateDiscount, discountAmount, codeBase, payDiscount, payLabel, OTHER_PAY, isOtherPay, backordersOn, creditBalance, freeVials, choiceRewards, paymentMethods, payCard, submitOrder, venmoLink, openAvailability,
     trackLink, partnerAttr, logReferral, pendingCode, withUtm,
     icon, toast, sheet, closeSheet, saved, isSaved, toggleSaved, heart, recordRecent, recent, badges, gkey, miniBag, addAndShow, openSearch, install, canPrompt, promptInstall, pushSupported, pushState, enablePush, disablePush, getPrefs, setPref, testPush, openInbox, refreshBell, notifyPanel, PREFS, emailPayload, postEmail };
 })();
