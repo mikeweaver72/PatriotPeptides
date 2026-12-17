@@ -421,7 +421,29 @@ ${isNew ? `<p class="muted small">New products start with 0 in stock. Add stock 
       const apps = now.filter(e => e.app).length;
       box.querySelector("[data-livewhere]").textContent = n ? Object.entries(where).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => `${c} on ${k === "index" ? "home" : k}`).join(" · ") + (apps ? ` · ${apps} in the app` : "") : "Nobody right now";
     }
+    liveWho(names);
     liveTimer = setTimeout(() => liveNow(names), 30000);
+  }
+  /* ---- Dec 17 2026: who those visitors are (ppu_live_visitors, owners only). Signed-in members show name + email;
+     a device that signed in before shows "probably" that member; everyone else is an anonymous visitor. ---- */
+  async function liveWho(names) {
+    const box = $("[data-ilive]"); if (!box) return;
+    let list = box.parentElement.querySelector("[data-livelist]");
+    if (!list) { list = document.createElement("div"); list.setAttribute("data-livelist", ""); box.after(list); }
+    const { data, error } = await P.client().rpc("ppu_live_visitors", { p_minutes: 5 });
+    if (error) { list.innerHTML = ""; return; }
+    const rows = data || [];
+    if (!rows.length) { list.innerHTML = ""; return; }
+    const page = r => r.current_product ? (names[r.current_product] || r.current_product) : (String(r.current_path || "").replace(/^\//, "").replace(/\.html.*$/, "") || "home").replace(/^index$/, "home");
+    const ago = s => s < 60 ? "just now" : `${Math.round(s / 60)} min ago`;
+    const who = r => r.signed_in ? `<b>${esc(r.name || r.email || "Member")}</b>${r.email ? `<small>${esc(r.email)}</small>` : ""}`
+      : r.known_from_device ? `<b>Visitor</b><small>probably ${esc(r.name || r.email || "a member")}${r.email && r.name ? ` · ${esc(r.email)}` : ""} (signed in on this device before)</small>`
+      : `<b>Visitor</b><small>not signed in${r.came_from ? ` · came from ${esc(r.came_from)}` : ""}</small>`;
+    const tags = r => [r.is_partner ? `<span class="gchip">Partner</span>` : "", r.in_checkout ? `<span class="gchip warn">In checkout</span>` : r.added_to_bag ? `<span class="gchip ok">${r.added_to_bag} in bag</span>` : ""].join(" ");
+    list.innerHTML = `<div class="gbox" style="margin:8px 0 14px"><table class="pctab"><thead><tr><th>Who</th><th>Looking at</th><th>Seen</th></tr></thead><tbody>${rows.map(r => `<tr>
+<td>${who(r)} ${tags(r)}</td>
+<td>${esc(page(r))}<small class="muted"> · ${r.pages} page${r.pages === 1 ? "" : "s"}${(r.products_viewed || []).length > 1 ? ` · viewed ${r.products_viewed.length} products` : ""}</small></td>
+<td><small>${ago(r.seconds_ago)} · ${esc(r.app ? "app" : (r.device || ""))}</small></td></tr>`).join("")}</tbody></table></div>`;
   }
   /* ---- private protocols: Jeff's own reference, used only to work out how long an order lasts ---- */
   async function loadProtos() {
