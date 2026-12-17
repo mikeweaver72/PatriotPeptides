@@ -37,15 +37,41 @@
     const r = await fetch(`${P.CFG.url}/functions/v1/send-email-blast`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || `Email service returned ${r.status}.`); return j;
   }
+  /* ---- Dec 17 2026 (Jeff): weekly roundup + "Write it for me" (server/functions/ppu-weekly-roundup) ---- */
+  async function callRoundup(body) {
+    const { data: { session } } = await P.client().auth.getSession(); if (!session?.access_token) throw new Error("Your session expired. Sign in again.");
+    const r = await fetch(`${P.CFG.url}/functions/v1/ppu-weekly-roundup`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || (r.status === 404 ? "The weekly roundup isn't installed yet." : `Roundup service returned ${r.status}.`)); return j;
+  }
+  const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], hr = h => `${(h % 12) || 12} ${h < 12 ? "AM" : "PM"}`;
+  const when = iso => new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  let roundupCfg = null;
+  async function roundupBox(box) {
+    if (!box) return;
+    let j; try { j = await callRoundup({ action: "status" }); } catch (e) { box.innerHTML = `<p class="muted small">Weekly roundup: ${esc(e.message)}</p>`; return; }
+    const s = roundupCfg = j.settings, recent = j.recent || [], pend = recent.find(r => r.status === "pending"), last = recent.find(r => r.status === "sent");
+    box.innerHTML = `<div class="gbox" style="margin:0 0 14px;padding:12px 14px"><p class="kick" style="margin:0 0 6px">Weekly roundup</p>
+<label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-ron${s.enabled ? " checked" : ""} style="width:18px;height:18px;flex:none;margin-top:2px"><span>Every ${DAYS[s.send_dow]}: a preview comes to you at ${hr(s.preview_hour)}, then it goes to subscribers at ${hr(s.send_hour)} Pacific unless you skip it. Weeks with nothing new aren't sent.</span></label>
+${pend ? `<p class="small" style="margin:8px 0 0"><b>This week's is ready:</b> “${esc(pend.content?.subject || "")}” goes out ${esc(when(pend.send_at))}. <button type="button" class="linkish" data-rskip="${esc(pend.id)}">Skip this week</button></p>` : ""}
+${last ? `<p class="muted small" style="margin:6px 0 0">Last one went to ${last.sent_count} on ${esc(P.fmtDate(last.sent_at))}.</p>` : ""}
+<label class="small" style="margin-top:10px">Discount code for the next roundup${pend ? " (after this week's)" : ""}<select data-rcode><option value="">No code this time</option>${(j.codes || []).map(c => `<option value="${esc(c.id)}"${c.id === s.next_discount_id ? " selected" : ""}>${esc(c.code)} · ${esc(c.off)}${c.first_order_only ? " · first order only" : ""}</option>`).join("")}</select></label>
+<p class="muted small" style="margin:4px 0 0">Optional. It's featured once, then cleared. A week with a code goes out even if nothing else is new. Make codes on the Discounts page.</p></div>`;
+    box.querySelector("[data-ron]").addEventListener("change", async e => { try { await callRoundup({ action: "set_enabled", enabled: e.target.checked }); P.toast(e.target.checked ? "Weekly roundup on" : "Weekly roundup off"); } catch (err) { e.target.checked = !e.target.checked; P.toast(err.message); } });
+    box.querySelector("[data-rcode]").addEventListener("change", async e => { try { await callRoundup({ action: "set_discount", discount_id: e.target.value || null }); if (roundupCfg) roundupCfg.next_discount_id = e.target.value || null; P.toast(e.target.value ? "Code added to the next roundup" : "No code in the next roundup"); } catch (err) { P.toast(err.message); roundupBox(box); } });
+    box.querySelector("[data-rskip]")?.addEventListener("click", async e => {
+      if (!(await window.PSTOps.confirmSheet("Skip this week's roundup?", "It won't go out this week. Next week's is built as usual.", "Skip this week"))) return;
+      try { const r = await callRoundup({ action: "skip", id: e.target.dataset.rskip }); P.toast(r.ok ? "Skipped this week" : "Too late, it already went out"); } catch (err) { P.toast(err.message); } roundupBox(box);
+    });
+  }
   async function blastPane(el) {
     el.innerHTML = `<p class="muted small">Loading customers…</p>`;
     try { await loadPeople(); } catch (e) { el.innerHTML = `<p class="notice err">${esc(e.message)}</p>`; return; }
     const elig = people.filter(c => c.eligible), uniq = [...new Map(elig.map(c => [c.email, c])).values()].sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
     const out = people.filter(c => c.sub === "opted_out").length, unk = people.filter(c => c.sub === "unknown").length;
     let seg = "all", imageUrl = "";
-    el.innerHTML = `<div class="tiles otiles"><div class="tile"><small>Subscribed</small><b>${uniq.length}</b></div><div class="tile"><small>Opted out</small><b>${out}</b></div><div class="tile"><small>Never said</small><b>${unk}</b></div></div>
+    el.innerHTML = `<div data-rbox></div><div class="tiles otiles"><div class="tile"><small>Subscribed</small><b>${uniq.length}</b></div><div class="tile"><small>Opted out</small><b>${out}</b></div><div class="tile"><small>Never said</small><b>${unk}</b></div></div>
 <p class="muted small">Only people who said yes to emails can be picked. Their name, your branding, the research note and an unsubscribe link are added for you.</p>
-<form class="osheet bform" data-bf><label>Subject<input name="subject" maxlength="140" placeholder="What they see in their inbox"></label>
+<form class="osheet bform" data-bf><button class="btn primary wide" type="button" data-bauto style="margin-bottom:6px">Write it for me</button><p class="muted small" style="margin:0 0 12px">Fills everything in from the last 7 days: new products, restocks, sales, lab results, and the discount code above if you picked one. Change anything before you send.</p><label>Subject<input name="subject" maxlength="140" placeholder="What they see in their inbox"></label>
 <div class="pm2"><label>Small heading<input name="category" maxlength="80" value="Patriot Peptides USA Update"></label><label>Headline<input name="headline" maxlength="140" placeholder="Main headline"></label></div>
 <label>Message<textarea name="message" rows="5" maxlength="3000" placeholder="Write the main message"></textarea></label>
 <details class="omore"><summary>Feature box, button, picture (optional)</summary>
@@ -69,6 +95,18 @@
     const preview = async () => { const d = body(true), m = check(d, false); if (m) { st.textContent = m; return false; } st.textContent = "Building preview…";
       try { const r = await callBlast(d); const fr = f.querySelector("[data-bfr]"); fr.hidden = false; fr.srcdoc = r.preview?.html || ""; st.textContent = "Preview below. This is what each person gets, with their own name."; return true; } catch (e) { st.textContent = e.message; return false; } };
     count();
+    roundupBox(el.querySelector("[data-rbox]"));
+    f.querySelector("[data-bauto]").addEventListener("click", async e => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Writing…"; st.textContent = "";
+      try {
+        const r = await callRoundup({ action: "draft", discount_id: roundupCfg?.next_discount_id || null }), c = r.content || {};
+        ["subject", "category", "headline", "message", "feature_label", "feature_title", "feature_body", "button_text", "button_url", "final_note"].forEach(k => { if (f[k]) f[k].value = c[k] || ""; });
+        if (c.feature_title || c.feature_body) f.querySelector("details.omore").open = true;
+        st.textContent = r.news ? "Filled in from the last 7 days. Change anything you like, then Preview." : "Nothing new in the last 7 days, so this is a general note. Edit it, or pick a discount code above.";
+        f.subject.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (err) { st.textContent = err.message; }
+      b.disabled = false; b.textContent = "Write it for me";
+    });
     f.addEventListener("input", e => { if (e.target.matches("[data-bq]")) { filter(); count(); } });
     f.addEventListener("change", async e => {
       if (e.target.closest("[data-bl]")) { count(); return; }
