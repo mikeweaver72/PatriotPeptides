@@ -346,5 +346,9 @@
  "PSTP100027": {
   "sig": "PSTP100027|PP-SMX|30",
   "slug": "pp-smx-pstp100027"
+ },
+ "PSTP100006-10VIAL": {
+  "sig": "PSTP100006-10VIAL|PP-SLNK|10-vial kit · 5mg",
+  "slug": "pp-slnk-pstp100006-10vial"
  }
 }
