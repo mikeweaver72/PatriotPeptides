@@ -178,6 +178,13 @@ ${open ? `<div class="gbact"><a class="gbbtn wa" href="https://wa.me/?text=${enc
 ${g.note ? `<div class="gbnote"><small>Your note to partners</small><p>${esc(g.note)}</p></div>` : ""}
 ${open ? `<button class="btn primary wide gbplace" type="button" data-gsubmit${nOrders ? "" : " disabled"}><span>Place the order</span><small>${nOrders} order${nOrders === 1 ? "" : "s"} · ${money(tSales)}</small></button><p class="gbmeta center">${past ? "The cutoff has passed." : "Closes changes now, even before the cutoff."} Partners get their payment email.</p>` : ""}
 ${g.status === "submitted" ? `${board.po ? `<button type="button" class="gcard" data-popen="${esc(board.po.id)}" style="text-align:left;width:100%;color:inherit;font:inherit"><div><span class="kick">Group buy PO</span><b>${esc(board.po.po_number)} · ${esc(board.po.vendor_name || "Supplier not set")}</b><small>${poKits(board.po)} items · ${money(poTotal(board.po))}${board.po.tracking ? ` · tracking ${esc(board.po.tracking)}` : ""}</small></div>${poChip(board.po)}</button>` : `<button class="btn ghost wide" type="button" data-gsavepo>Save the group buy PO</button>`}
+<form class="gbtrack" data-gtrack><h3>Shipment tracking <span>partners see this on their group order</span></h3>
+<div class="gbtrow"><select name="c" aria-label="Carrier">${[["", "Carrier: auto"], ["USPS", "USPS"], ["UPS", "UPS"], ["FedEx", "FedEx"], ["DHL", "DHL"], ["Other", "Other / international"]].map(([v, l]) => `<option value="${v}"${(g.tracking_carrier || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+<input name="n" value="${esc(g.tracking_number || board.po?.tracking || "")}" placeholder="Tracking number" autocomplete="off" spellcheck="false" aria-label="Tracking number"></div>
+<input name="note" value="${esc(g.tracking_note || "")}" placeholder="Note for partners (optional), e.g. arriving Friday, ships out Monday" aria-label="Tracking note">
+<label class="toggle small"><input type="checkbox" name="mail"${g.tracking_emailed_at ? "" : " checked"}> Email it to everyone in this group order${g.tracking_emailed_at ? ` <span class="muted">(last sent ${esc(new Date(g.tracking_emailed_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))})</span>` : ""}</label>
+<div class="gbtrow"><button class="btn primary sm" type="submit">Save tracking</button>${g.tracking_number ? `<button class="btn ghost sm" type="button" data-gtshare>Share / copy</button><a class="btn ghost sm" href="${esc(PST.trackLink(g.tracking_number, g.tracking_carrier))}" target="_blank" rel="noopener">Open tracking</a>` : ""}</div>
+${g.tracking_updated_at ? `<p class="gbmeta">Updated ${esc(new Date(g.tracking_updated_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</p>` : ""}</form>
 <button class="gtext" type="button" data-gplaced style="margin:4px 0 0">Resend payment emails</button>` : ""}
 <section class="gbsec"><h3>Partners <span>${inRows.length} in${outRows.length ? ` · ${outRows.length} not yet` : ""}</span></h3>${inRows.map(partnerRow).join("")}${outRows.length ? `<details class="gbmore"${inRows.length ? "" : " open"}><summary>${outRows.length} not in yet</summary>${outRows.map(partnerRow).join("")}</details>` : ""}${rows.length ? "" : `<p class="gbempty">No active Runners or Vendors yet.</p>`}</section>
 <section class="gbsec"><h3>Linked orders <span>${lk.length ? `${lk.length} · ${money(lkSales)}` : "none"}</span></h3>${lk.map(o => `<div class="gbrow"><span class="gbav">#</span><span class="gbmain"><b>${esc(o.order_number || "Order")}</b> <span class="gbtier">${esc(o.shipping_name || o.customer_email || "")}</span><small>${o.lines.map(l => `${l.qty} × ${esc(l.pr.name)} ${esc(l.pr.amount)}`).join(", ")}</small><small>${paidTxt(o)}${g.status !== "cancelled" ? ` <button class="gtext sm" type="button" data-gunlink="${esc(o.id)}">Unlink</button>` : ""}</small></span><span class="gbend"><b>${money(o.total)}</b></span></div>`).join("")}${g.status !== "cancelled" ? `<button class="gbadd" type="button" data-glink>+ Link an order a partner already placed</button>` : ""}</section>
@@ -275,6 +282,7 @@ ${pos.length ? `<div class="gbox">${pos.map(po => `<button type="button" class="
     if (b("[data-gmail]")) return busy(b("[data-gmail]"), async () => { if (g.announced_at && !confirm("Email every Runner and Vendor about this group order again?")) return; const s = await callMail("announce", g.id); P.toast(`Emailed ${s.filter(x => x.ok).length} partner${s.length === 1 ? "" : "s"}`); await loadList(); openBoard(g.id); });
     if (b("[data-gremind]")) return busy(b("[data-gremind]"), async () => { if (!confirm("Send the reminder email to every Runner and Vendor now?")) return; const s = await callMail("remind", g.id); P.toast(`Reminder sent to ${s.filter(x => x.ok).length}`); await loadList(); openBoard(g.id); });
     if (b("[data-gplaced]")) return busy(b("[data-gplaced]"), async () => { if (!confirm("Send each partner their payment email again?")) return; const s = await callMail("placed", g.id); P.toast(`Sent ${s.filter(x => x.ok).length} payment email${s.length === 1 ? "" : "s"}`); });
+    if (b("[data-gtshare]")) return shareTrack(g);
     if (b("[data-gpo]")) return printPO();
     if (b("[data-glink]")) return linkSheet();
     if (b("[data-gunlink]")) return busy(b("[data-gunlink]"), async () => { if (!confirm("Unlink this order from the group order? The order itself isn't changed.")) return; const { error } = await db().from("ppu_group_linked").delete().eq("group_id", g.id).eq("order_id", b("[data-gunlink]").dataset.gunlink); if (error) throw error; P.toast("Unlinked"); openBoard(g.id); });
@@ -294,6 +302,26 @@ ${pos.length ? `<div class="gbox">${pos.map(po => `<button type="button" class="
     const vid = e.target.value || null; const { error } = await db().from("ppu_group_orders").update({ supplier_vendor_id: vid }).eq("id", board.g.id);
     if (error) return P.toast(error.message); board.g.supplier_vendor_id = vid; await loadCosts(vid); drawBoard();
   }
-  function bind(el) { el.addEventListener("click", onClick); el.addEventListener("change", onChange); }
+  // Dec 15 2026: supplier tracking for the whole block, shown to partners on their group order (and copied to the group buy PO)
+  async function onSubmit(e) {
+    const f = e.target.closest("[data-gtrack]"); if (!f || !board) return; e.preventDefault();
+    const n = f.n.value.trim().replace(/\s+/g, ""), patch = { tracking_number: n || null, tracking_carrier: f.c.value || null, tracking_note: f.note.value.trim() || null, tracking_updated_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    if (n && !/^[A-Za-z0-9-]{6,40}$/.test(n)) return P.toast("That tracking number doesn't look right.");
+    const { error } = await db().from("ppu_group_orders").update(patch).eq("id", board.g.id);
+    if (error) return P.toast(error.message);
+    if (board.po && n && board.po.tracking !== n) { await db().from("ppu_group_pos").update({ tracking: n, updated_at: new Date().toISOString() }).eq("id", board.po.id).then(() => { board.po.tracking = n; }, () => {}); }
+    Object.assign(board.g, patch);
+    if (n && f.mail.checked) { try { const r = await callMail("tracking", board.g.id), k = r.filter(x => x.ok).length; board.g.tracking_emailed_at = new Date().toISOString(); P.toast(`Tracking saved and emailed to ${k} partner${k === 1 ? "" : "s"}`); } catch (err) { P.toast(`Saved, but the emails didn't go: ${err.message}`); } }
+    else P.toast(n ? "Tracking saved. Partners see it on their partner page." : "Tracking removed");
+    drawBoard();
+  }
+  // one message with the tracking link, for WhatsApp / text / the group chat
+  const trackMsg = g => `${g.title || "Group order"} (${new Date(`${g.order_date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}) shipped!\n${g.tracking_carrier && g.tracking_carrier !== "Other" ? g.tracking_carrier + " " : ""}tracking: ${g.tracking_number}\n${PST.trackLink(g.tracking_number, g.tracking_carrier)}${g.tracking_note ? `\n${g.tracking_note}` : ""}\nIt's on your partner page too: https://www.patriotpeptides-usa.com/vendor.html`;
+  async function shareTrack(g) {
+    const text = trackMsg(g);
+    if (navigator.share) { try { await navigator.share({ text }); return; } catch (err) { if (err?.name === "AbortError") return; } }
+    try { await navigator.clipboard.writeText(text); P.toast("Copied. Paste it in WhatsApp or a text."); } catch { P.sheet(`<div class="osheet"><h2 class="serif">Tracking message</h2><textarea rows="6" style="width:100%">${esc(text)}</textarea></div>`, "Tracking"); }
+  }
+  function bind(el) { el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("submit", onSubmit); }
   window.PPUGroupOwner = { focus: id => { cur = id || null; }, poPane, openPO, pane: el => { if (!el.dataset.gbound) { bind(el); el.dataset.gbound = "1"; } return pane(el); } };
 })();
