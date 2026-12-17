@@ -272,11 +272,10 @@ ${g.map(p => { const c = cyc[p.product_key]; return `<div class="trow"><div><b>$
   return `<div class="pmrow" data-pmname="${esc(`${p.display_name} ${p.strength || ""} ${p.product_key}`.toLowerCase())}"><button type="button" class="pmmain" data-pmedit="${esc(p.product_key)}">${P.vial(p, 34)}<span><b>${protoDot(p)}${esc(p.display_name)} ${esc(p.strength || "")}</b><small>${money(P.unitPrice(p))} · ${n} on hand${p.coming_soon && n <= 0 ? " · Coming soon" : ""} · ${esc(P.vialColorName(p))}</small>${pmAsk[p.product_key] ? `<em class="pmask">${pmAsk[p.product_key].people.size} ${pmAsk[p.product_key].people.size === 1 ? "person" : "people"} asked · ${pmAsk[p.product_key].vials} vial${pmAsk[p.product_key].vials === 1 ? "" : "s"}</em>` : ""}</span></button>
 <button type="button" class="pmlive" role="switch" aria-checked="${on}" data-pmlive="${esc(p.product_key)}" aria-label="Live on site"><i></i><span>${on ? "Live" : "Hidden"}</span></button></div>`; }).join("")}</div>`;
   }
-  /* ---- Wholesale kits: Jeff offers up to 4 ten-vial kits at a time (the most is set in ppu_store_settings) ---- */
+  /* ---- Wholesale kits: Jeff offers as many ten-vial kits as he likes (Dec 17 2026: the old 4-kit cap is gone) ---- */
   async function whsPane() {
     const el = $("[data-whs]"); el.innerHTML = `<p class="muted small">Loading…</p>`;
     try { await pmLoad(); } catch (err) { el.innerHTML = `<p class="notice err">${esc(err.message)}</p>`; return; }
-    const set = (await P.client().from("ppu_store_settings").select("wholesale_max").eq("id", 1).maybeSingle()).data || {}, max = Number(set.wholesale_max) || 4;
     const kits = pmRows.filter(p => /wholesale/i.test(p.category || "")), on = kits.filter(k => k.is_active !== false);
     const bases = P.groups(pmRows.filter(p => !/wholesale|^suppl/i.test(p.category || "")));
     const kitFor = g => kits.find(k => g.some(p => p.product_key === k.wholesale_base_key)) || kits.find(k => String(k.display_name).trim().toLowerCase() === String(g[0].display_name).trim().toLowerCase());
@@ -286,9 +285,8 @@ ${g.map(p => { const c = cyc[p.product_key]; return `<div class="trow"><div><b>$
 <label class="whpr">Kit price<input type="number" min="1" step="1" inputmode="decimal" data-whprice value="${k ? Number(k.price) : ""}" placeholder="${Math.round(P.unitPrice(base) * 10 * 0.75)}"></label>
 <button type="button" class="pmlive" role="switch" aria-checked="${!!live}" data-whon aria-label="Offer ${esc(g[0].display_name)} wholesale"><i></i><span>${live ? "For sale" : "Off"}</span></button></div>`; };
     const list = [...bases.filter(g => kitFor(g)?.is_active !== false && kitFor(g)), ...bases.filter(g => !(kitFor(g) && kitFor(g).is_active !== false))];
-    el.innerHTML = `<div class="whhead"><b class="serif">Wholesale kits</b><span class="whcount${on.length > max ? " over" : ""}">${on.length} of ${max} for sale</span></div>
-<p class="muted small">Pick up to ${max} products to sell as 10-vial kits on the Wholesale page. Turn one off to make room for another. Stock never runs out: you don't track inventory, so kits are always for sale.</p>
-${on.length > max ? `<p class="notice err small">${on.length} kits are on right now. Turn ${on.length - max} off; you can't add more until you're at ${max} or fewer.</p>` : ""}
+    el.innerHTML = `<div class="whhead"><b class="serif">Wholesale kits</b><span class="whcount">${on.length} for sale</span></div>
+<p class="muted small">Turn on as many products as you like to sell as 10-vial kits on the Wholesale page. Stock never runs out: you don't track inventory, so kits are always for sale.</p>
 <input class="psearch" type="search" data-whsearch placeholder="Search products" aria-label="Search products" style="margin:8px 0">
 <div class="whlist">${list.map(row).join("")}</div><p class="status" data-whst role="status"></p>`;
     el.oninput = e => { if (e.target.matches("[data-whsearch]")) { const q = e.target.value.trim().toLowerCase(); $$("[data-whname]", el).forEach(r => r.hidden = !!q && !r.dataset.whname.includes(q)); } };
