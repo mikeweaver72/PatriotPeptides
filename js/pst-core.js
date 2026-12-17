@@ -1345,6 +1345,43 @@ ${rows.length ? `<div class="mbl">${rows.map(r => `<div class="mbr${r.key === ad
       });
     } catch { /* private mode or old browser: the shopper can still add items by hand */ }
   })();
+  /* Dec 17 2026 (Jeff): friendly welcome popup for shoppers who aren't signed in. After they've looked around a little
+     (a second page, or 20 seconds on the first), it offers 10% off the first order for creating an account. The buttons carry
+     ?code=WELCOME10, which pendingCode keeps until checkout, so the bag applies it once they're signed in. The database
+     makes WELCOME10 first-order-only and once per account. "No thanks" hides it for 14 days; the box hides it for good. */
+  (function welcomePop() {
+    const KEY = "ppu_welcome_pop", SKIP = /^(owner|admin|login|register|account|cart|checkout|vendor|partner|change-password|reset)/;
+    let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return; }
+    const page = (location.pathname.split("/").pop() || "index").replace(/\.html$/, "");
+    if (st.never || (st.until && Date.now() < st.until) || SKIP.test(page) || isStandalone()) return;
+    st.views = (st.views || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {}
+    const save = patch => { try { localStorage.setItem(KEY, JSON.stringify({ ...st, ...patch })); } catch {} };
+    async function show() {
+      if (document.querySelector(".ppuwel") || document.body.dataset.page === "owner") return;
+      try { if (await getUser()) { save({ never: true }); return; } } catch { return; }
+      const w = document.createElement("div"); w.className = "ppuwel";
+      w.setAttribute("role", "dialog"); w.setAttribute("aria-modal", "true"); w.setAttribute("aria-labelledby", "ppuwelh");
+      w.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,10,30,.55);padding:16px";
+      w.innerHTML = `<div style="width:100%;max-width:420px;background:var(--card,#0f1733);color:var(--ink,#fff);border:1px solid var(--line,#2a3566);border-radius:18px;padding:22px 20px 16px;box-shadow:0 18px 50px rgba(0,0,0,.45);margin-bottom:env(safe-area-inset-bottom)">
+<p style="margin:0 0 4px;font-size:12px;letter-spacing:.14em;font-weight:700;color:var(--gold,#c9a45c)">WELCOME TO PATRIOT PEPTIDES USA</p>
+<h2 id="ppuwelh" class="serif" style="margin:0 0 8px;font-size:1.6rem;line-height:1.15">Take 10% off your first order</h2>
+<p style="margin:0 0 16px;opacity:.85;font-size:15px;line-height:1.45">Create a free account and 10% comes off your first order automatically. Your account also tracks orders and lab reports.</p>
+<a class="btn primary wide" data-welgo href="register.html?code=WELCOME10" style="display:block;text-align:center;margin-bottom:8px">Create my account</a>
+<a class="btn ghost wide" data-welgo href="login.html?code=WELCOME10" style="display:block;text-align:center;margin-bottom:10px">I have an account · Sign in</a>
+<label style="display:flex;align-items:center;gap:8px;font-size:13px;opacity:.8;margin:4px 0 8px"><input type="checkbox" data-welnever> Don't show this again</label>
+<button type="button" class="linkish" data-welno style="font-size:14px">No thanks</button>
+<p style="margin:10px 0 0;font-size:11px;opacity:.6">First order only, one per account. For research use only.</p></div>`;
+      const close = () => { save(w.querySelector("[data-welnever]").checked ? { never: true } : { until: Date.now() + 14 * 864e5 }); w.remove(); document.removeEventListener("keydown", esc_); };
+      const esc_ = e => { if (e.key === "Escape") close(); };
+      w.addEventListener("click", e => {
+        if (e.target === w || e.target.closest("[data-welno]")) return close();
+        if (e.target.closest("[data-welgo]")) { save({ until: Date.now() + 14 * 864e5 }); try { pendingCode?.set?.("WELCOME10"); } catch {} }
+      });
+      document.addEventListener("keydown", esc_);
+      document.body.appendChild(w); w.querySelector("[data-welgo]").focus();
+    }
+    document.addEventListener("DOMContentLoaded", () => setTimeout(show, st.views >= 2 ? 4000 : 20000));
+  })();
   window.PST = { kitCfg, kitRules, kitText, isMerch, merchProducts, allProducts, shipQuote, isWholesale, WS_ZONES, giftLines, flipper, mountFlip, activePromotions, vialCanvas, US_STATES, stateCode, stateSelect, kitInfo, SMS_CONSENT, usPhone, fmtPhone, PREVIEW, lockScroll, CFG, FOCUS, REMIND, $, $$, esc, money, round, params, store, fmtDate, isStandalone, isIOS, client, getUser, getProfile, isAdmin, customerName, firstName,
     products, groups, cycles, suggestDays, myHistory, myProducts, isDone, handedOff, stageOf, vialLiquid, paidNotice, gIn, gBest, gMin, unitPrice, onSale, qty, stock, focuses, isBlend, titleParts, productUrl, coaHref, vial, cmpProduct,
     readCart, writeCart, addToCart, setQty, count, refreshCount, cartRows, reminders, setReminder,
