@@ -1,0 +1,12 @@
+-- 99s (Dec 17 2026): applied directly in Supabase on Dec 17 2026 (migrations free_item_one_per_order_biggest_tier_wins,
+-- ppu_auto_promos, ppu_auto_promos_dates_beat_weekend). Kept here as a record.
+--
+-- 1. Free BAC water (site_promotions, free_product): 2+ research vials = free 10 ml (live); 1 vial = free 3 ml
+--    (created switched off; switch it on once the bag shows one gift per order, change 0007).
+--    pst_allocate_paid_free_vial / pst_process_free_vial_waitlist now give ONE free item per order, the highest tier met.
+-- 2. ppu_auto_promos + ppu_auto_promos_tick() (pg_cron 'ppu-auto-promos', hourly at :02): turns discount codes and their
+--    site banners on and off by Pacific date.
+--      WEEKEND10  10% off, first Friday-Sunday of every month (skipped when a dated sale is running)
+--      NEWYEAR15  15% off, Jan 1-4 2027
+--    To stop one: update ppu_auto_promos set enabled = false where discount_id = (select id from discount_codes where code = '...').
+--    To add a dated sale: create the code (active = false) and banner, then insert a 'dates' row with start_date/end_date.

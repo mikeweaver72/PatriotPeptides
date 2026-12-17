@@ -613,8 +613,9 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     const bought = countsForRewards(rows); if (!bought) return [];
     const { data: promos, error } = await client().from("site_promotions").select("id,title,reward_product_key,reward_quantity,minimum_paid_quantity,starts_at,ends_at").eq("is_active", true).eq("promotion_type", "free_product").eq("reward_mode", "fixed");
     if (error) return [];
-    const now = Date.now(), q = (promos || []).filter(p => p.reward_product_key && bought >= Number(p.minimum_paid_quantity || 1) && (!p.starts_at || Date.parse(p.starts_at) <= now) && (!p.ends_at || Date.parse(p.ends_at) >= now));
-    if (!q.length) return [];
+    const now = Date.now(), all = (promos || []).filter(p => p.reward_product_key && bought >= Number(p.minimum_paid_quantity || 1) && (!p.starts_at || Date.parse(p.starts_at) <= now) && (!p.ends_at || Date.parse(p.ends_at) >= now));
+    if (!all.length) return [];
+    const top = Math.max(...all.map(p => Number(p.minimum_paid_quantity || 1))), q = [all.find(p => Number(p.minimum_paid_quantity || 1) === top)]; // one free item per order: the biggest tier
     const { data: inv } = await client().from("product_inventory").select("product_key,display_name,strength,current_inventory").in("product_key", q.map(p => p.reward_product_key));
     return q.map(p => { const r = (inv || []).find(i => i.product_key === p.reward_product_key); return r && Number(r.current_inventory || 0) >= Number(p.reward_quantity || 1) ? { title: p.title, name: [r.display_name, r.strength].filter(Boolean).join(" · "), qty: Number(p.reward_quantity || 1) } : null; }).filter(Boolean);
   }
@@ -624,8 +625,10 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
   async function giftLines(rows, user) {
     const bought = countsForRewards(rows); if (!bought) return [];
     if (!giftP || Date.now() - giftT > 60000) { giftT = Date.now(); giftP = activePromotions(user).catch(() => []); }
-    const promos = (await giftP).filter(p => p.promotion_type === "free_product" && (p.reward_mode || "fixed") === "fixed" && p.reward_product_key && bought >= Number(p.minimum_paid_quantity || 1));
-    if (!promos.length) return [];
+    const met = (await giftP).filter(p => p.promotion_type === "free_product" && (p.reward_mode || "fixed") === "fixed" && p.reward_product_key && bought >= Number(p.minimum_paid_quantity || 1));
+    if (!met.length) return [];
+    // Dec 17 2026: one free item per order, the biggest tier the bag reaches (1 vial = 3 ml BAC, 2+ = 10 ml), same as the database
+    const top = Math.max(...met.map(p => Number(p.minimum_paid_quantity || 1))), promos = [met.find(p => Number(p.minimum_paid_quantity || 1) === top)];
     const all = await products().catch(() => []);
     return promos.map(p => { const r = all.find(x => x.product_key === p.reward_product_key), q = Number(p.reward_quantity || 1); return r && qty(r) >= q ? { p: r, qty: q, title: p.title, body: p.body || "" } : null; }).filter(Boolean);
   }
