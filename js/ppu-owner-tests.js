@@ -1,0 +1,124 @@
+/* Patriot Peptides USA · owner app: partner lab tests (Dec 15 2026). Partners → Tests.
+   Jeff posts the week's tests; runners + vendors join or leave in their portal until the join-by time (ppu_test_join). Here: every
+   test with who's in and paid, edit / close / post results / cancel, and each partner's joins by month. Tables ppu_tests,
+   ppu_test_members (owners only; partners go through ppu_tests_mine / ppu_test_join and never see each other). */
+(() => {
+  const P = window.PST; if (!P) return;
+  const esc = P.esc, money = n => `$${Number(n || 0).toFixed(2)}`, db = () => P.client();
+  let host = null, tests = [], members = [], partners = [], month = null;
+  const ST = { open: ["Open", "ok"], closed: ["Closed", "pend"], results: ["Results in", "ok"], cancelled: ["Cancelled", ""] };
+  const ymd = d => new Date(d).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const day = d => d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+  const when = t => t ? new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const local = t => { if (!t) return ""; const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const pname = id => { const p = partners.find(x => x.id === id); return p ? (p.name || p.email) + (p.company ? ` · ${p.company}` : "") : "Partner"; };
+  const monthKey = t => ymd(t).slice(0, 7);
+
+  async function load() {
+    const [t, m, p] = await Promise.all([
+      db().from("ppu_tests").select("*").order("test_week", { ascending: false }).order("created_at", { ascending: false }).limit(200),
+      db().from("ppu_test_members").select("*").order("joined_at", { ascending: false }).limit(5000),
+      db().from("ppu_partners").select("id,name,email,company,tier,status").in("tier", [2, 3])]);
+    if (t.error) throw t.error;
+    tests = t.data || []; members = m.data || []; partners = p.data || [];
+    month ||= monthKey(new Date());
+  }
+  function testCard(t) {
+    const ms = members.filter(m => m.test_id === t.id), paid = ms.filter(m => m.paid).length, [sl, sc] = ST[t.status] || [t.status, ""];
+    const closedByTime = t.status === "open" && t.join_by && new Date(t.join_by) <= new Date();
+    return `<article class="tcard" data-tid="${esc(t.id)}"><header><div><span class="kick">Week of ${esc(day(t.test_week))}</span><b>${esc(t.title)}</b></div><span class="gchip ${sc}">${closedByTime ? "Joining closed" : sl}</span></header>
+<small class="muted">${esc([t.compound && `${t.compound}${t.strength ? " " + t.strength : ""}`, t.lab, t.tests].filter(Boolean).join(" · "))}</small>
+<small class="muted">${[t.cost_each != null ? `${money(t.cost_each)} each` : "", t.join_by ? `join by ${esc(when(t.join_by))}` : "no join-by time", t.max_spots ? `${t.max_spots} spots` : ""].filter(Boolean).join(" · ")}</small>
+<details class="tmem"${ms.length && t.status === "open" ? " open" : ""}><summary><b>${ms.length}</b> joined${t.cost_each != null && ms.length ? ` · ${paid} paid · ${money(t.cost_each * ms.length)} total` : ""}</summary>
+${ms.length ? ms.map(m => `<label class="tmrow"><span>${esc(pname(m.partner_id))}<small>${esc(when(m.joined_at))}</small></span>${t.cost_each != null ? `<span class="tpaid"><input type="checkbox" data-tpaid="${esc(t.id)}|${esc(m.partner_id)}"${m.paid ? " checked" : ""}> Paid</span>` : ""}<button class="gtext" type="button" data-tdrop="${esc(t.id)}|${esc(m.partner_id)}">Remove</button></label>`).join("") : `<p class="muted small">Nobody yet.</p>`}</details>
+${t.results_url ? `<p class="small"><a href="${esc(t.results_url)}" target="_blank" rel="noopener">Results</a>${t.results_note ? ` · ${esc(t.results_note)}` : ""}</p>` : ""}
+<div class="tact"><button class="btn ghost sm" type="button" data-tedit="${esc(t.id)}">Edit</button>${t.status === "open" ? `<button class="btn ghost sm" type="button" data-tset="closed" data-t="${esc(t.id)}">Close joining</button>` : ""}${t.status !== "cancelled" ? `<button class="btn ghost sm" type="button" data-tres="${esc(t.id)}">${t.results_url ? "Edit results" : "Post results"}</button>` : ""}${t.status === "closed" ? `<button class="btn ghost sm" type="button" data-tset="open" data-t="${esc(t.id)}">Reopen</button>` : ""}${t.status !== "cancelled" ? `<button class="gtext" type="button" data-tset="cancelled" data-t="${esc(t.id)}">Cancel test</button>` : ""}</div></article>`;
+  }
+  function tally() {
+    const months = [...new Set([monthKey(new Date()), ...members.map(m => monthKey(m.joined_at))])].sort().reverse();
+    const inM = members.filter(m => monthKey(m.joined_at) === month), by = {};
+    inM.forEach(m => { (by[m.partner_id] ||= []).push(m); });
+    const rows = Object.entries(by).sort((a, b) => b[1].length - a[1].length);
+    const lbl = k => new Date(`${k}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    return `<section class="gbox ttally"><div class="tth"><h3>Tests joined by partner</h3><select data-tmonth aria-label="Month">${months.map(k => `<option value="${k}"${k === month ? " selected" : ""}>${lbl(k)}</option>`).join("")}</select></div>
+${rows.length ? rows.map(([pid, ms]) => `<div class="tmrow"><span>${esc(pname(pid))}<small>${ms.map(m => esc(tests.find(t => t.id === m.test_id)?.title || "Test")).join(", ")}</small></span><b>${ms.length}</b></div>`).join("") : `<p class="muted small">No one joined a test in ${lbl(month)}.</p>`}
+<p class="muted small" style="margin:6px 0 0">${inM.length} join${inM.length === 1 ? "" : "s"} across ${rows.length} partner${rows.length === 1 ? "" : "s"} · ${partners.filter(p => p.status === "active").length} active runners and vendors</p></section>`;
+  }
+  function draw() {
+    const live = tests.filter(t => t.status === "open" || t.status === "closed"), done = tests.filter(t => !live.includes(t));
+    host.innerHTML = `<p class="muted small" style="margin:0 0 8px">Post the week's tests. Runners and vendors join from their partner page until the join-by time, and only see their own tests.</p>
+<button class="btn primary wide" type="button" data-tnew>+ Post a test</button>
+${live.length ? live.map(testCard).join("") : `<p class="muted small" style="margin:12px 0">No open tests.</p>`}
+${tally()}
+${done.length ? `<details class="gbmore"><summary>${done.length} finished or cancelled</summary>${done.map(testCard).join("")}</details>` : ""}`;
+  }
+
+  function edit(t) {
+    const nextFri = (() => { const d = new Date(); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7)); d.setHours(17, 0, 0, 0); return d; })();
+    const w = P.sheet(`<form class="osheet" data-tform><h2 class="serif">${t ? "Edit test" : "Post a test"}</h2>
+<label>Title<input name="title" required maxlength="120" value="${esc(t?.title || "")}" placeholder="e.g. BPC-157 10mg purity + endotoxin"></label>
+<div class="lot2"><label>Compound<input name="compound" value="${esc(t?.compound || "")}"></label><label>Strength<input name="strength" value="${esc(t?.strength || "")}"></label></div>
+<div class="lot2"><label>Lab<input name="lab" value="${esc(t?.lab || "")}" placeholder="e.g. Freedom Diagnostics"></label><label>What's tested<input name="tests" value="${esc(t?.tests || "")}" placeholder="Purity, ID, endotoxin"></label></div>
+<div class="lot2"><label>Week of<input name="test_week" type="date" required value="${esc(t?.test_week || ymd(new Date()))}"></label><label>Join by<input name="join_by" type="datetime-local" value="${esc(t ? local(t.join_by) : local(nextFri))}"></label></div>
+<div class="lot2"><label>Cost per person (optional)<input name="cost_each" type="number" min="0" step="0.01" inputmode="decimal" value="${t?.cost_each ?? ""}"></label><label>Spots (blank = no limit)<input name="max_spots" type="number" min="1" step="1" inputmode="numeric" value="${t?.max_spots ?? ""}"></label></div>
+<label>Note for partners<textarea name="note" rows="2">${esc(t?.note || "")}</textarea></label>
+<p class="status" data-tst role="status"></p><button class="btn primary wide">${t ? "Save" : "Post it"}</button>${t ? "" : `<p class="muted small">Partners see it on their partner page right away.</p>`}</form>`, t ? "Edit test" : "Post a test");
+    w.querySelector("[data-tform]").addEventListener("submit", async e => {
+      e.preventDefault(); const f = e.target, v = k => f[k].value.trim() || null, st = f.querySelector("[data-tst]");
+      const row = { title: f.title.value.trim(), compound: v("compound"), strength: v("strength"), lab: v("lab"), tests: v("tests"), note: v("note"), test_week: f.test_week.value,
+        join_by: f.join_by.value ? new Date(f.join_by.value).toISOString() : null, cost_each: f.cost_each.value === "" ? null : Number(f.cost_each.value), max_spots: f.max_spots.value === "" ? null : parseInt(f.max_spots.value, 10), updated_at: new Date().toISOString() };
+      if (!row.title) { st.textContent = "Give the test a title."; return; }
+      const u = await P.getUser().catch(() => null);
+      const r = t ? await db().from("ppu_tests").update(row).eq("id", t.id) : await db().from("ppu_tests").insert({ ...row, created_by: u?.id || null });
+      if (r.error) { st.textContent = r.error.message; return; }
+      P.closeSheet(); P.toast(t ? "Test saved" : "Test posted"); await refresh();
+    });
+  }
+  function results(t) {
+    const w = P.sheet(`<form class="osheet" data-trform><h2 class="serif">Results · ${esc(t.title)}</h2>
+<label>Link to the results (COA page, PDF, lab report)<input name="url" type="url" value="${esc(t.results_url || "")}" placeholder="https://"></label>
+<label>Short note (optional)<input name="note" value="${esc(t.results_note || "")}" placeholder="e.g. 99.2% purity, endotoxin pass"></label>
+<p class="status" data-trs role="status"></p><button class="btn primary wide">Save results</button><p class="muted small">Only partners who joined this test see the link, on their partner page.</p></form>`, "Results");
+    w.querySelector("[data-trform]").addEventListener("submit", async e => {
+      e.preventDefault(); const f = e.target, url = f.url.value.trim();
+      if (url && !/^https:\/\//i.test(url)) { f.querySelector("[data-trs]").textContent = "Use a link that starts with https://"; return; }
+      const { error } = await db().from("ppu_tests").update({ results_url: url || null, results_note: f.note.value.trim() || null, status: url ? "results" : t.status === "results" ? "closed" : t.status, updated_at: new Date().toISOString() }).eq("id", t.id);
+      if (error) { f.querySelector("[data-trs]").textContent = error.message; return; }
+      P.closeSheet(); P.toast(url ? "Results posted" : "Results removed"); await refresh();
+    });
+  }
+  async function refresh() { await load(); draw(); }
+
+  async function pane(el) {
+    host = el; el.innerHTML = `<p class="muted small">Loading…</p>`;
+    if (!el.dataset.tbound) { el.dataset.tbound = "1";
+      el.addEventListener("click", async e => {
+        const b = s => e.target.closest(s);
+        if (b("[data-tnew]")) return edit(null);
+        if (b("[data-tedit]")) return edit(tests.find(t => t.id === b("[data-tedit]").dataset.tedit));
+        if (b("[data-tres]")) return results(tests.find(t => t.id === b("[data-tres]").dataset.tres));
+        const s = b("[data-tset]"); if (s) {
+          const to = s.dataset.tset, t = tests.find(x => x.id === s.dataset.t);
+          if (to === "cancelled" && !confirm(`Cancel "${t.title}"? Partners who joined will see it disappear.`)) return;
+          const { error } = await db().from("ppu_tests").update({ status: to, updated_at: new Date().toISOString() }).eq("id", t.id);
+          if (error) return P.toast(error.message); P.toast({ closed: "Joining closed", open: "Reopened", cancelled: "Test cancelled" }[to]); return refresh();
+        }
+        const d = b("[data-tdrop]"); if (d) {
+          const [tid, pid] = d.dataset.tdrop.split("|"); if (!confirm(`Take ${pname(pid)} off this test?`)) return;
+          const { error } = await db().from("ppu_test_members").delete().eq("test_id", tid).eq("partner_id", pid);
+          if (error) return P.toast(error.message); P.toast("Removed"); return refresh();
+        }
+      });
+      el.addEventListener("change", async e => {
+        if (e.target.matches("[data-tmonth]")) { month = e.target.value; return draw(); }
+        const p = e.target.closest("[data-tpaid]"); if (p) {
+          const [tid, pid] = p.dataset.tpaid.split("|");
+          const { error } = await db().from("ppu_test_members").update({ paid: p.checked }).eq("test_id", tid).eq("partner_id", pid);
+          if (error) { p.checked = !p.checked; return P.toast(error.message); }
+          const m = members.find(x => x.test_id === tid && x.partner_id === pid); if (m) m.paid = p.checked; draw();
+        }
+      }); }
+    try { await refresh(); } catch (err) { el.innerHTML = `<p class="notice err">${esc(err.message)}</p>`; }
+  }
+  window.PPUTestsOwner = { pane };
+})();
