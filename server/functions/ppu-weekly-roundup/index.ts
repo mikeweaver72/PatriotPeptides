@@ -82,7 +82,34 @@ function featurable(d: Rec) { // a code everybody on the list can actually use
 }
 const offText = (d: Rec) => Number(d.percent_off) > 0 ? `${Number(d.percent_off)}% off` : Number(d.amount_off) > 0 ? `${money(d.amount_off)} off` : "free shipping";
 
-async function gather(since: Date, discountId: string | null) {
+// Dec 17 2026 (Jeff): announce date-run sales (ppu_auto_promos: WEEKEND10 every first weekend, NEWYEAR15 Jan 1-4)
+// that are on now or start within the next 7 days. Same calendar rules as ppu_auto_promos_tick() in the database.
+const addDays = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+function firstFriday(year: number, month: number) { const dow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); return `${year}-${String(month).padStart(2, "0")}-${String(1 + ((5 - dow + 7) % 7)).padStart(2, "0")}`; }
+async function upcomingSales(tz: string) {
+  const rows = await rest("ppu_auto_promos?select=rule,start_date,end_date,enabled,discount_codes(code,percent_off,amount_off,free_shipping)&enabled=eq.true").catch(() => []);
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const today = localParts(new Date(), tz).date, horizon = addDays(today, 7);
+  const dated = rows.filter((r: Rec) => r.rule === "dates" && r.start_date && r.end_date);
+  const out: Rec[] = [];
+  for (const r of rows) {
+    const d = r.discount_codes; if (!d?.code) continue;
+    let start = "", end = "";
+    if (r.rule === "dates") { start = r.start_date; end = r.end_date; }
+    else if (r.rule === "first_weekend") {
+      const [y, m] = today.split("-").map(Number);
+      start = firstFriday(y, m); if (addDays(start, 2) < today) { const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1; start = firstFriday(ny, nm); }
+      end = addDays(start, 2);
+      if (dated.some((x: Rec) => x.start_date <= end && x.end_date >= start)) continue; // a dated sale takes that weekend
+    } else continue;
+    if (end < today || start > horizon) continue;
+    out.push({ code: String(d.code).toUpperCase(), off: offText(d), start, end, live: start <= today });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+const saleDates = (s: Rec) => { const f = (d: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" }).format(new Date(`${d}T12:00:00Z`)); return s.start === s.end ? f(s.start) : `${f(s.start)} to ${f(s.end)}`; };
+
+async function gather(since: Date, discountId: string | null, tz = "America/Los_Angeles") {
   const iso = since.toISOString();
   const [products, moves, coas, promos, discount] = await Promise.all([
     rest("product_catalog?select=product_key,display_name,strength,category,price,sale_enabled,sale_price,current_inventory,coming_soon,merch_retired,created_at&is_active=eq.true&order=sort_name.asc.nullslast,display_name.asc"),
@@ -91,6 +118,7 @@ async function gather(since: Date, discountId: string | null) {
     rest("site_promotions?select=title,body,button_text,button_link,starts_at,ends_at,created_at&is_active=eq.true&order=sort_order.asc.nullslast"),
     discountRow(discountId),
   ]);
+  const sales = await upcomingSales(tz);
   const live = (Array.isArray(products) ? products : []).filter((p: Rec) => !p.coming_soon && !p.merch_retired);
   const byKey = new Map(live.map((p: Rec) => [p.product_key, p]));
   const fresh = live.filter((p: Rec) => p.created_at && new Date(p.created_at) >= since);
@@ -105,8 +133,8 @@ async function gather(since: Date, discountId: string | null) {
   });
   const labs = Array.isArray(coas) ? coas : [];
   // sale prices alone don't make a week "new": they can run for weeks. They ride along when something else is new.
-  const news = fresh.length + restocked.length + labs.length + newPromos.length + (discount ? 1 : 0);
-  return { fresh, restocked, onSale, labs, newPromos, discount, news, summary: { new_products: fresh.length, back_in_stock: restocked.length, on_sale: onSale.length, lab_results: labs.length, promotions: newPromos.length, discount_code: discount?.code || null } };
+  const news = fresh.length + restocked.length + labs.length + newPromos.length + (discount ? 1 : 0) + sales.length;
+  return { fresh, restocked, onSale, labs, newPromos, discount, sales, news, summary: { new_products: fresh.length, back_in_stock: restocked.length, on_sale: onSale.length, lab_results: labs.length, promotions: newPromos.length, discount_code: discount?.code || null, sales: sales.map(x => x.code) } };
 }
 
 function compose(g: Rec, tz: string) {
@@ -117,20 +145,25 @@ function compose(g: Rec, tz: string) {
   if (g.restocked.length) lines.push("BACK IN STOCK", ...list(g.restocked, p => `${label(p)} · ${price(p)}`));
   if (g.onSale.length) lines.push("ON SALE NOW", ...list(g.onSale, p => `${label(p)} · ${price(p)}`));
   if (g.labs.length) lines.push("NEW LAB RESULTS", ...list(g.labs, c => [c.peptide_name, c.strength].filter(Boolean).join(" ") + (c.lot_number ? ` · lot ${c.lot_number}` : "")), "Every report is on its product page.");
-  const d = g.discount, promo = g.newPromos[0];
+  const d = g.discount, promo = g.newPromos[0], sale = g.sales?.[0];
+  if (g.sales?.length && (d || g.sales.length > 1)) lines.push("SALES", ...g.sales.map((x: Rec) => `• ${x.off} with code ${x.code} · ${saleDates(x)}`));
   if (d && g.newPromos.length) lines.push("PROMOTIONS", ...g.newPromos.slice(0, 3).map((p: Rec) => `• ${p.title}`));
   let message = lines.join("\n");
   if (message.length > 2900) message = message.slice(0, 2900).replace(/\n[^\n]*$/, "") + "\n…and more in the shop";
 
   const parts = [g.fresh.length && `${g.fresh.length} new`, g.restocked.length && `${g.restocked.length} back in stock`, g.labs.length && "new lab results", g.onSale.length && "sale prices"].filter(Boolean) as string[];
-  const subject = (d ? `${offText(d)} with code ${String(d.code).toUpperCase()}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : `This week at Patriot Peptides USA${parts.length ? `: ${parts.join(", ")}` : ""}`).slice(0, 140);
-  const headline = d ? `${offText(d)[0].toUpperCase()}${offText(d).slice(1)} this week, plus what's new` : g.fresh.length ? "New in the shop this week" : g.restocked.length ? "Back in stock this week" : "Your weekly roundup";
+  const subject = (!d && sale ? `${sale.live ? "On now" : "Coming up"}: ${sale.off} with code ${sale.code}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : d ? `${offText(d)} with code ${String(d.code).toUpperCase()}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : `This week at Patriot Peptides USA${parts.length ? `: ${parts.join(", ")}` : ""}`).slice(0, 140);
+  const headline = !d && sale ? `${sale.off[0].toUpperCase()}${sale.off.slice(1)} ${sale.live ? "this weekend" : "is coming"}, plus what's new` : d ? `${offText(d)[0].toUpperCase()}${offText(d).slice(1)} this week, plus what's new` : g.fresh.length ? "New in the shop this week" : g.restocked.length ? "Back in stock this week" : "Your weekly roundup";
   const feature: Rec = d ? {
     feature_label: "This week's code",
     feature_title: `Use code ${String(d.code).toUpperCase()} for ${offText(d)}`,
     feature_body: [d.promotion_description || "", d.free_shipping && !(Number(d.percent_off) > 0 || Number(d.amount_off) > 0) ? "" : "Comes off items that aren't already on sale or kit-priced.", d.first_order_only ? "First order only." : "", d.expires_at ? `Good through ${prettyDate(d.expires_at, tz)}.` : ""].filter(Boolean).join("\n"),
+  } : sale ? {
+    feature_label: sale.live ? "On now" : "Coming up",
+    feature_title: `${sale.off[0].toUpperCase()}${sale.off.slice(1)} with code ${sale.code}`,
+    feature_body: `${saleDates(sale)} only. Enter ${sale.code} in your bag.\nComes off items that aren't already on sale or kit-priced.`,
   } : promo ? { feature_label: "Promotion", feature_title: String(promo.title).slice(0, 160), feature_body: String(promo.body || "").slice(0, 1500) } : {};
-  const code = d ? String(d.code).toUpperCase() : "";
+  const code = d ? String(d.code).toUpperCase() : sale?.live ? sale.code : "";
   return {
     subject, category: "Weekly Roundup", headline, message, ...feature,
     button_text: "Shop now", button_url: `${SITE_URL}/catalog.html${code ? `?code=${encodeURIComponent(code)}` : ""}`,
@@ -215,7 +248,7 @@ async function tick() {
   if (!s.enabled || lp.dow !== s.send_dow || lp.hour < s.preview_hour || lp.hour >= s.send_hour) return json({ ok: true, ...out, built: null });
   const existing = await rest(`ppu_roundups?week_of=eq.${lp.date}&select=id`);
   if (Array.isArray(existing) && existing.length) return json({ ok: true, ...out, built: "already" });
-  const g = await gather(new Date(now.getTime() - 7 * 864e5), s.next_discount_id);
+  const g = await gather(new Date(now.getTime() - 7 * 864e5), s.next_discount_id, s.timezone);
   const sendAt = localToUtc(lp.date, s.send_hour, s.timezone).toISOString();
   if (!g.news) {
     await rest("ppu_roundups", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ week_of: lp.date, status: "empty", summary: g.summary }) });
@@ -272,12 +305,12 @@ serve(async req => {
       const r = await rest("ppu_roundup_secret?id=eq.1&select=token"); const real = Array.isArray(r) ? String(r[0]?.token || "") : "";
       if (!real || !same(token, real)) return json({ ok: false, error: "Bad token." }, 401);
       if (payload.action === "tick") return await tick();
-      if (payload.action === "test_preview") { const s = await settings(); const g = await gather(new Date(Date.now() - 7 * 864e5), payload.discount_id ?? s.next_discount_id); const c = compose(g, s.timezone); await emailPreview(c, { count: (await subscribers()).length, tz: s.timezone, test: true }); return json({ ok: true, summary: g.summary, content: c }); }
+      if (payload.action === "test_preview") { const s = await settings(); const g = await gather(new Date(Date.now() - 7 * 864e5), payload.discount_id ?? s.next_discount_id, s.timezone); const c = compose(g, s.timezone); await emailPreview(c, { count: (await subscribers()).length, tz: s.timezone, test: true }); return json({ ok: true, summary: g.summary, content: c }); }
       return json({ ok: false, error: "Unknown action." }, 400);
     }
     const user = await requireAdmin(req);
     switch (payload.action) {
-      case "draft": { const s = await settings(); const g = await gather(new Date(Date.now() - 7 * 864e5), payload.discount_id || null); return json({ ok: true, summary: g.summary, news: g.news, content: compose(g, s.timezone) }); }
+      case "draft": { const s = await settings(); const g = await gather(new Date(Date.now() - 7 * 864e5), payload.discount_id || null, s.timezone); return json({ ok: true, summary: g.summary, news: g.news, content: compose(g, s.timezone) }); }
       case "status": return await roundupStatus();
       case "skip": return json({ ok: await skip(String(payload.id || ""), user.email || "owner app") });
       case "set_discount": {
