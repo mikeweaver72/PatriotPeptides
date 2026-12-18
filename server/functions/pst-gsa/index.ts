@@ -5,7 +5,8 @@
 //    product by the item # written in its lot ("PP-2-TZ-20MG · vendor lot": any of Jeff's product codes) and attached
 //    to that product's lab report link. Without an item #, a name match becomes a suggestion Jeff approves with one tap.
 //    Jeff's product names are code names (PP-2-TZ, PP-WLV…), so ALIAS maps them to the compound Gold Standard reports.
-//    A sample number from a posted test (PPT-0012, Dec 18 2026) is matched first: it files the certificate on the test, the product and its newest lot.
+//    A sample number from a posted test (PPT-0012, Dec 18 2026) is matched first: it files the certificate on the test, the product and the test's batch.
+//    Next, a received batch number (PP-2612-016) names the product and the exact batch. Then Jeff's product codes, then a name match.
 //    A failed or retracted certificate is never attached. Every outcome lands in the owners' bell.
 // 2) Owner actions (owner app → here, signed-in owner only): connect, status, attach, dismiss, and
 //    ordering tests (catalog, quote + shipping price, order with the item # on each sample's lot).
@@ -71,8 +72,14 @@ const lotLabel = (lot: string, key = "") => { const v = String(lot || "").replac
 const testCodeIn = (lot: string) => (String(lot || "").toUpperCase().match(/\bPPT-?(\d{3,6})\b/) || [])[1] || "";
 async function testFor(lot: string) {
   const n = testCodeIn(lot); if (!n) return null;
-  const { data } = await db.from("ppu_tests").select("id,title,product_key,sample_code,status").eq("sample_code", `PPT-${n.padStart(4, "0")}`).maybeSingle();
-  return data as { id: string; title: string; product_key: string | null; sample_code: string; status: string } | null;
+  const { data } = await db.from("ppu_tests").select("id,title,product_key,sample_code,status,lot_id").eq("sample_code", `PPT-${n.padStart(4, "0")}`).maybeSingle();
+  return data as { id: string; title: string; product_key: string | null; sample_code: string; status: string; lot_id: string | null } | null;
+}
+// a received batch number in the lot (PP-2612-016, from receiving): names the product and the exact batch
+async function batchFor(lot: string) {
+  const m = String(lot || "").toUpperCase().match(/\bPP-\d{4}-\d{3,4}\b/); if (!m) return null;
+  const { data } = await db.from("ppu_lots").select("id,product_key,lot_number").eq("lot_number", m[0]).maybeSingle();
+  return data as { id: string; product_key: string; lot_number: string } | null;
 }
 // the certificate goes on the test (partners who joined see it), on the product's newest lot record, and tells the partners
 async function fileOnTest(t: { id: string; title: string }, acc: string, verdict: string, productKey: string | null) {
@@ -86,7 +93,8 @@ async function fileOnTest(t: { id: string; title: string }, acc: string, verdict
     if (rows.length) await db.from("pst_inbox").insert(rows);
   }
 }
-async function stampLot(productKey: string, acc: string) { // newest received lot of that product that has no certificate yet
+async function stampLot(productKey: string, acc: string, lotId: string | null = null) { // that batch, or the newest batch of the product without a certificate
+  if (lotId) { await db.from("ppu_lots").update({ coa_ref: certUrl(acc), updated_at: now() }).eq("id", lotId); return; }
   const { data: lot } = await db.from("ppu_lots").select("id").eq("product_key", productKey).is("coa_ref", null).order("received_on", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (lot) await db.from("ppu_lots").update({ coa_ref: certUrl(acc), updated_at: now() }).eq("id", (lot as any).id);
 }
@@ -103,11 +111,11 @@ async function bell(title: string, body: string) {
   if (rows.length) await db.from("pst_inbox").insert(rows);
 }
 
-async function attach(acc: string, key: string, lot: string) {
+async function attach(acc: string, key: string, lot: string, lotId: string | null = null) {
   const fields = { coa_url: certUrl(acc), coa_label: lotLabel(lot, key), updated_at: now() };
   const a = await db.from("product_catalog").update(fields).eq("product_key", key); if (a.error) throw a.error;
   await db.from("product_inventory").update(fields).eq("product_key", key); // the owner app keeps both in step
-  await stampLot(key, acc).catch(e => console.error("pst-gsa stampLot", (e as Error).message));
+  await stampLot(key, acc, lotId).catch(e => console.error("pst-gsa stampLot", (e as Error).message));
 }
 
 async function verdictOf(acc: string) {
@@ -119,20 +127,21 @@ async function verdictOf(acc: string) {
 async function onPublished(d: any) {
   const acc = String(d.accession_number || d.accession || "").toUpperCase(); if (!acc) return;
   const lot = String(d.lot_number || d.lot || ""), compound = String(d.compound || "");
-  const verdict = await verdictOf(acc), prods = await products(), test = await testFor(lot);
-  const hit = test?.product_key && prods.some(x => x.product_key === test.product_key) ? test.product_key : keyIn(lot, prods.map(x => x.product_key)), km = hit ? [hit] : null;
+  const verdict = await verdictOf(acc), prods = await products(), test = await testFor(lot), batch = test ? null : await batchFor(lot);
+  const lotId = test?.lot_id || batch?.id || null, given = test?.product_key || batch?.product_key || "";
+  const hit = given && prods.some(x => x.product_key === given) ? given : keyIn(lot, prods.map(x => x.product_key)), km = hit ? [hit] : null;
   let status = "unmatched", product_key: string | null = null, candidates: string[] = [], note = "";
   if (verdict === "fail") { status = "failed"; note = "Did not pass at the lab, so it wasn't attached."; }
   else if (km) {
     const p = prods.find(x => x.product_key.toUpperCase() === km[0].toUpperCase());
     if (!p) { candidates = prods.filter(x => sameCompound(x.display_name, compound)).map(x => x.product_key); status = candidates.length ? "suggested" : "unmatched"; note = `Product code ${km[0].toUpperCase()} isn't one of your products.`; } // (can't happen: keyIn only returns his codes)
-    else if (!compound || sameCompound(p.display_name, compound) || (test && test.product_key === p.product_key)) { product_key = p.product_key; status = "attached"; }
+    else if (!compound || sameCompound(p.display_name, compound) || given === p.product_key) { product_key = p.product_key; status = "attached"; }
     else { candidates = [p.product_key, ...prods.filter(x => x.product_key !== p.product_key && sameCompound(x.display_name, compound)).map(x => x.product_key)]; status = "suggested"; note = `The lot says ${p.product_key} (${pname(p)}), but the certificate is for ${compound}.`; }
   } else {
     candidates = prods.filter(x => sameCompound(x.display_name, compound)).map(x => x.product_key);
     status = candidates.length ? "suggested" : "unmatched"; note = candidates.length ? "No product code on the lot, so it needs your OK." : `No product code on the lot and no product named ${compound || "like this"}.`;
   }
-  if (status === "attached" && product_key) await attach(acc, product_key, lot);
+  if (status === "attached" && product_key) await attach(acc, product_key, lot, lotId);
   if (test) { await fileOnTest(test, acc, verdict, product_key); note = [note, `Filed on test ${test.sample_code}.`].filter(Boolean).join(" "); }
   await db.from("pst_gsa_coas").upsert({ accession: acc, coa_id: d.coa_id ?? null, submission_id: d.submission_id ?? null, compound, lot, verdict, product_key, status, candidates, note, updated_at: now() }, { onConflict: "accession" });
   const p = product_key ? prods.find(x => x.product_key === product_key) : null;
@@ -210,8 +219,10 @@ async function action(req: Request, body: any) {
     if (!row) return out({ error: "Certificate not found." }, 404);
     if (["failed", "retracted"].includes(row.status)) return out({ error: "This certificate didn't pass or was withdrawn, so it can't go on the site." }, 400);
     if (!(await products()).some(p => p.product_key === key)) return out({ error: "Pick one of your products." }, 400);
-    await attach(acc, key, row.lot || "");
-    const t = await testFor(row.lot || ""); if (t) await fileOnTest(t, acc, row.verdict || "", key);
+    const t = await testFor(row.lot || ""), b = t ? null : await batchFor(row.lot || "");
+    const lotId = t && t.product_key === key ? t.lot_id : b && b.product_key === key ? b.id : null;
+    await attach(acc, key, row.lot || "", lotId);
+    if (t) await fileOnTest(t, acc, row.verdict || "", key);
     await db.from("pst_gsa_coas").update({ status: "attached", product_key: key, note: null, updated_at: now() }).eq("accession", acc);
     return out({ ok: true });
   }

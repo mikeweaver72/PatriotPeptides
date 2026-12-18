@@ -3,11 +3,12 @@
    test with who's in and paid, edit / close / post results / cancel, and each partner's joins by month. Tables ppu_tests,
    ppu_test_members (owners only; partners go through ppu_tests_mine / ppu_test_join and never see each other).
    Dec 18 2026: each test gets a sample number (PPT-0001, made by the database). Write it on the vial (or print the label) and
-   when Gold Standard publishes the certificate, pst-gsa files it on the test, the product page and the product's newest lot by itself. */
+   when Gold Standard publishes the certificate, pst-gsa files it on the test, the product page and the test's batch (ppu_lots) by itself.
+   The batch is picked here (or the newest one of that product without a certificate) and printed on the label next to the number. */
 (() => {
   const P = window.PST; if (!P) return;
   const esc = P.esc, money = n => `$${Number(n || 0).toFixed(2)}`, db = () => P.client();
-  let host = null, tests = [], members = [], partners = [], month = null, prods = [];
+  let host = null, tests = [], members = [], partners = [], month = null, prods = [], lots = [];
   const ST = { open: ["Open", "ok"], closed: ["Closed", "pend"], results: ["Results in", "ok"], cancelled: ["Cancelled", ""] };
   const ymd = d => new Date(d).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   const day = d => d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
@@ -15,6 +16,9 @@
   const local = t => { if (!t) return ""; const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
   const pname = id => { const p = partners.find(x => x.id === id); return p ? (p.name || p.email) + (p.company ? ` · ${p.company}` : "") : "Partner"; };
   const monthKey = t => ymd(t).slice(0, 7);
+  const lotOf = t => lots.find(l => l.id === t?.lot_id);
+  const lotOpts = (key, sel) => { const ls = lots.filter(l => l.product_key === key); return `<option value="">${ls.length ? "Newest batch without a certificate (automatic)" : "No batches received for this product yet"}</option>${ls.map(l => `<option value="${esc(l.id)}"${l.id === sel ? " selected" : ""}>${esc(l.lot_number)} · received ${esc(day(l.received_on))}${l.vendor_batch ? ` · vendor ${esc(l.vendor_batch)}` : ""}${l.coa_ref ? " · has a COA" : ""}</option>`).join("")}`; };
+  const labelLine = t => [t.sample_code, lotOf(t)?.lot_number].filter(Boolean).join(" · ");
   const prodName = k => { const p = prods.find(x => x.product_key === k); return p ? `${p.display_name}${p.strength ? " " + p.strength : ""}` : k || ""; };
 
   async function load() {
@@ -25,14 +29,16 @@
     if (t.error) throw t.error;
     tests = t.data || []; members = m.data || []; partners = p.data || [];
     if (!prods.length) prods = await P.products().catch(() => []);
+    const lr = await db().from("ppu_lots").select("id,lot_number,product_key,received_on,coa_ref,vendor_batch").order("received_on", { ascending: false }).limit(1000);
+    lots = lr.data || [];
     month ||= monthKey(new Date());
   }
   function testCard(t) {
     const ms = members.filter(m => m.test_id === t.id), paid = ms.filter(m => m.paid).length, [sl, sc] = ST[t.status] || [t.status, ""];
     const closedByTime = t.status === "open" && t.join_by && new Date(t.join_by) <= new Date();
     return `<article class="tcard" data-tid="${esc(t.id)}"><header><div><span class="kick">Week of ${esc(day(t.test_week))}</span><b>${esc(t.title)}</b></div><span class="gchip ${sc}">${closedByTime ? "Joining closed" : sl}</span></header>
-${t.sample_code ? `<div class="tcode"><span>Sample #</span><b>${esc(t.sample_code)}</b><button class="btn ghost sm" type="button" data-tlabel="${esc(t.id)}">Label</button><button class="gtext" type="button" data-tcopy="${esc(t.sample_code)}">Copy</button></div>` : ""}
-<small class="muted">${esc([t.compound && `${t.compound}${t.strength ? " " + t.strength : ""}`, t.lab, t.tests].filter(Boolean).join(" · "))}${t.product_key ? ` · goes on ${esc(prodName(t.product_key))}` : ` · <b>pick the product (Edit)</b>`}</small>
+${t.sample_code ? `<div class="tcode"><span>Sample #</span><b>${esc(t.sample_code)}</b><button class="btn ghost sm" type="button" data-tlabel="${esc(t.id)}">Label</button><button class="gtext" type="button" data-tcopy="${esc(labelLine(t))}">Copy</button></div>` : ""}
+<small class="muted">${esc([t.compound && `${t.compound}${t.strength ? " " + t.strength : ""}`, t.lab, t.tests].filter(Boolean).join(" · "))}${t.product_key ? ` · goes on ${esc(prodName(t.product_key))}` : ` · <b>pick the product (Edit)</b>`}${lotOf(t) ? ` · batch ${esc(lotOf(t).lot_number)}` : t.product_key ? " · batch: newest when results come" : ""}</small>
 <small class="muted">${[t.cost_each != null ? `${money(t.cost_each)} each` : "", t.join_by ? `join by ${esc(when(t.join_by))}` : "no join-by time", t.max_spots ? `${t.max_spots} spots` : ""].filter(Boolean).join(" · ")}</small>
 <details class="tmem"${ms.length && t.status === "open" ? " open" : ""}><summary><b>${ms.length}</b> joined${t.cost_each != null && ms.length ? ` · ${paid} paid · ${money(t.cost_each * ms.length)} total` : ""}</summary>
 ${ms.length ? ms.map(m => `<label class="tmrow"><span>${esc(pname(m.partner_id))}<small>${esc(when(m.joined_at))}</small></span>${t.cost_each != null ? `<span class="tpaid"><input type="checkbox" data-tpaid="${esc(t.id)}|${esc(m.partner_id)}"${m.paid ? " checked" : ""}> Paid</span>` : ""}<button class="gtext" type="button" data-tdrop="${esc(t.id)}|${esc(m.partner_id)}">Remove</button></label>`).join("") : `<p class="muted small">Nobody yet.</p>`}</details>
@@ -65,14 +71,16 @@ ${done.length ? `<details class="gbmore"><summary>${done.length} finished or can
 <label>Title<input name="title" required maxlength="120" value="${esc(t?.title || "")}" placeholder="e.g. BPC-157 10mg purity + endotoxin"></label>
 <div class="lot2"><label>Compound<input name="compound" value="${esc(t?.compound || "")}"></label><label>Strength<input name="strength" value="${esc(t?.strength || "")}"></label></div>
 <label>Product the certificate goes on<select name="product_key"><option value="">Pick from the title (automatic)</option>${[...prods].sort((a, b) => prodName(a.product_key).localeCompare(prodName(b.product_key))).map(p => `<option value="${esc(p.product_key)}"${t?.product_key === p.product_key ? " selected" : ""}>${esc(prodName(p.product_key))} · ${esc(p.product_key)}</option>`).join("")}</select></label>
+<label>Batch being tested<select name="lot_id">${lotOpts(t?.product_key || "", t?.lot_id || "")}</select></label>
 <div class="lot2"><label>Lab<input name="lab" value="${esc(t?.lab || (t ? "" : "GSA"))}" placeholder="e.g. GSA"></label><label>What's tested<input name="tests" value="${esc(t?.tests || "")}" placeholder="Purity, ID, endotoxin"></label></div>
 <div class="lot2"><label>Week of<input name="test_week" type="date" required value="${esc(t?.test_week || ymd(new Date()))}"></label><label>Join by<input name="join_by" type="datetime-local" value="${esc(t ? local(t.join_by) : local(nextFri))}"></label></div>
 <div class="lot2"><label>Cost per person (optional)<input name="cost_each" type="number" min="0" step="0.01" inputmode="decimal" value="${t?.cost_each ?? ""}"></label><label>Spots (blank = no limit)<input name="max_spots" type="number" min="1" step="1" inputmode="numeric" value="${t?.max_spots ?? ""}"></label></div>
 <label>Note for partners<textarea name="note" rows="2">${esc(t?.note || "")}</textarea></label>
 <p class="status" data-tst role="status"></p><button class="btn primary wide">${t ? "Save" : "Post it"}</button>${t ? "" : `<p class="muted small">Partners see it on their partner page right away.</p>`}</form>`, t ? "Edit test" : "Post a test");
+    w.querySelector("[name=product_key]").addEventListener("change", e => { w.querySelector("[name=lot_id]").innerHTML = lotOpts(e.target.value, ""); });
     w.querySelector("[data-tform]").addEventListener("submit", async e => {
       e.preventDefault(); const f = e.target, v = k => f[k].value.trim() || null, st = f.querySelector("[data-tst]");
-      const row = { title: f.title.value.trim(), compound: v("compound"), strength: v("strength"), lab: v("lab"), tests: v("tests"), note: v("note"), product_key: f.product_key.value || null, test_week: f.test_week.value,
+      const row = { title: f.title.value.trim(), compound: v("compound"), strength: v("strength"), lab: v("lab"), tests: v("tests"), note: v("note"), product_key: f.product_key.value || null, lot_id: f.lot_id.value || null, test_week: f.test_week.value,
         join_by: f.join_by.value ? new Date(f.join_by.value).toISOString() : null, cost_each: f.cost_each.value === "" ? null : Number(f.cost_each.value), max_spots: f.max_spots.value === "" ? null : parseInt(f.max_spots.value, 10), updated_at: new Date().toISOString() };
       if (!row.title) { st.textContent = "Give the test a title."; return; }
       const u = await P.getUser().catch(() => null);
@@ -101,17 +109,17 @@ ${done.length ? `<details class="gbmore"><summary>${done.length} finished or can
   function label(t) {
     const prod = prodName(t.product_key), today = new Date().toLocaleDateString("en-US");
     const w = P.sheet(`<div class="osheet"><h2 class="serif">Sample label</h2><p class="muted small">Write this number on the sample, or print the label and stick it on. When Gold Standard publishes the certificate it files itself on this test, the product page and the lot.</p>
-<div style="border:2px solid var(--ink);border-radius:8px;padding:14px;text-align:center;margin:10px 0"><div style="font-size:2rem;font-weight:700;letter-spacing:.06em">${esc(t.sample_code)}</div><div>${esc(prod || t.title)}</div><small class="muted">Patriot Peptides USA · ${esc(today)}</small></div>
-<p class="small">If you send it some other way (their website or a phone order), type <b>${esc(t.sample_code)}</b> in the lot field too.</p>
+<div style="border:2px solid var(--ink);border-radius:8px;padding:14px;text-align:center;margin:10px 0"><div style="font-size:2rem;font-weight:700;letter-spacing:.06em">${esc(t.sample_code)}</div><div>${esc(prod || t.title)}</div>${lotOf(t) ? `<div><b>Batch ${esc(lotOf(t).lot_number)}</b></div>` : ""}<small class="muted">Patriot Peptides USA · ${esc(today)}</small></div>
+<p class="small">If you send it some other way (their website or a phone order), type <b>${esc(labelLine(t))}</b> in the lot field.</p>
 <div class="hask"><button class="btn primary sm" type="button" data-lpdf>Print label</button><button class="btn ghost sm" type="button" data-lcopy>Copy number</button></div><p class="status" data-lst role="status"></p></div>`, "Sample label");
-    w.querySelector("[data-lcopy]").onclick = () => navigator.clipboard?.writeText(t.sample_code).then(() => P.toast("Copied"), () => P.toast(t.sample_code));
+    w.querySelector("[data-lcopy]").onclick = () => navigator.clipboard?.writeText(labelLine(t)).then(() => P.toast("Copied"), () => P.toast(labelLine(t)));
     w.querySelector("[data-lpdf]").onclick = async () => {
       const st = w.querySelector("[data-lst]"); st.textContent = "Making the label…";
       try {
         if (!window.jspdf?.jsPDF) await loadJs("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
         const doc = new window.jspdf.jsPDF({ unit: "in", format: [2.25, 1.25], orientation: "landscape" });
         doc.setFont("helvetica", "bold"); doc.setFontSize(22); doc.text(t.sample_code, 1.125, 0.55, { align: "center" });
-        doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(String(prod || t.title).slice(0, 34), 1.125, 0.82, { align: "center" });
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(String(prod || t.title).slice(0, 34) + (lotOf(t) ? `  ·  ${lotOf(t).lot_number}` : ""), 1.125, 0.82, { align: "center" });
         doc.setFontSize(7); doc.text(`Patriot Peptides USA · ${today}`, 1.125, 1.05, { align: "center" });
         const name = `${t.sample_code}-label.pdf`, blob = doc.output("blob"), file = new File([blob], name, { type: "application/pdf" });
         if (navigator.standalone === true && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); }

@@ -4,3 +4,7 @@
 -- pst-gsa v10 reads the sample number in a certificate's lot and files it on the test (status results, results_url, note),
 -- on the product (coa_url/coa_label) and on the product's newest ppu_lots row without a coa_ref, and tells joined partners.
 -- See the migration in Supabase for the exact SQL.
+-- Later the same day (migrations ppu_tests_lot_link, ppu_tests_mine_lot_number): ppu_tests.lot_id → ppu_lots. Picked in the owner
+-- app, or filled by ppu_tests_fill with the newest batch of the product that has no coa_ref. Printed on the label next to the
+-- sample number. pst-gsa v11 stamps the certificate on exactly that batch; a batch number alone in the lot (PP-2612-016) also
+-- names the product and batch. Partners who joined see the batch number.
