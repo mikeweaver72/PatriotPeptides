@@ -188,6 +188,24 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
   // so this is the way to print or send a PO from the app: the PDF opens in the phone's viewer, where Share → Print works.
   const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok(); const s = document.createElement("script"); s.src = src; s.onload = () => { s.dataset.ok = "1"; ok(); }; s.onerror = () => no(new Error("Couldn't load the PDF maker. Check the connection and try again.")); document.head.appendChild(s); });
   const pdfLibs = () => Promise.all([window.jspdf?.jsPDF ? 0 : loadJs("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"), window.html2canvas ? 0 : loadJs("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js")]);
+
+  /* Dec 18 2026 (Jeff): the owner app saved to an iPhone home screen ignores window.print(), so there Print and
+     Download PDF make the PDF and hand it to the phone's share sheet (Print, AirPrint, Save to Files, Messages…). */
+  const iosApp = () => navigator.standalone === true;
+  function sharePdf(doc, name) {
+    let file = null;
+    try { file = new File([doc.output("blob")], name, { type: "application/pdf" }); } catch {}
+    if (!file || !(navigator.canShare && navigator.canShare({ files: [file] }))) { doc.save(name); return; }
+    document.getElementById("ppushare")?.remove();
+    const w = document.createElement("div"); w.id = "ppushare";
+    w.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(10,20,40,.55);display:grid;place-items:center;padding:20px";
+    w.innerHTML = `<div style="background:#fff;border-radius:12px;padding:22px;max-width:340px;width:100%;text-align:center;color:#24303b"><b style="display:block;font-size:17px;margin-bottom:6px">Your PDF is ready</b><p style="margin:0 0 16px;font-size:14px;color:#66717d">Tap <b>Print or share</b>, then choose <b>Print</b>. You can also save it or send it.</p><button type="button" data-go class="btn wide" style="width:100%;margin-bottom:8px">Print or share</button><button type="button" data-x class="btn ghost wide" style="width:100%">Close</button></div>`;
+    w.addEventListener("click", async e => {
+      if (e.target.closest("[data-go]")) { try { await navigator.share({ files: [file], title: name }); } catch (err) { if (err?.name !== "AbortError") doc.save(name); } w.remove(); }
+      else if (e.target.closest("[data-x]") || e.target === w) w.remove();
+    });
+    document.body.appendChild(w);
+  }
   async function poPdf(d, po) {
     d.classList.add("pdfmode");
     try {
@@ -203,7 +221,7 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
         if (n) doc.addPage();
         doc.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", 40, 40, W, part.height / pxPerPt);
       }
-      doc.save(`${String(po).replace(/[^\w.-]+/g, "_")}.pdf`);
+      { const nm = `${String(po).replace(/[^\w.-]+/g, "_")}.pdf`; iosApp() ? sharePdf(doc, nm) : doc.save(nm); }
     } catch (err) { P.toast(err.message || "Couldn't make the PDF."); }
     finally { d.classList.remove("pdfmode"); }
   }
@@ -229,7 +247,7 @@ ${editing ? `<label>Tracking number<input name="tracking" value="${esc(first?.tr
 <div class="ppsig"><div><i></i><small>Authorized by · Patriot Peptides USA</small></div><div><i></i><small>Date</small></div></div>
 <footer class="ppf"><span>Patriot Peptides USA · patriotpeptides-usa.com</span><span>${esc(po)} · Printed ${new Date().toLocaleDateString()}</span></footer></div>`;
     document.body.appendChild(d);
-    if (opts.pdf) return poPdf(d, po);
+    if (opts.pdf || iosApp()) return poPdf(d, po); // iPhone app: print() does nothing there
     const prevTitle = document.title; document.title = `${po} · Patriot Peptides USA`; // the PDF's file name
     // keep the printable sheet in the page (it's hidden on screen) until the next print: iPhone builds its preview after print() returns
     const restore = () => { document.title = prevTitle; window.removeEventListener("focus", restore); };

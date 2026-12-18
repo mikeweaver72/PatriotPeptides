@@ -41,7 +41,26 @@ ${tier ? `<dt>Tier</dt><dd>${esc(tier)}</dd>` : ""}${gLine ? `<dt>Group</dt><dd>
     return { d, no };
   }
 
+
+  /* Dec 18 2026 (Jeff): the owner app saved to an iPhone home screen ignores window.print(), so there Print and
+     Download PDF make the PDF and hand it to the phone's share sheet (Print, AirPrint, Save to Files, Messages…). */
+  const iosApp = () => navigator.standalone === true;
+  function sharePdf(doc, name) {
+    let file = null;
+    try { file = new File([doc.output("blob")], name, { type: "application/pdf" }); } catch {}
+    if (!file || !(navigator.canShare && navigator.canShare({ files: [file] }))) { doc.save(name); return; }
+    document.getElementById("ppushare")?.remove();
+    const w = document.createElement("div"); w.id = "ppushare";
+    w.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(10,20,40,.55);display:grid;place-items:center;padding:20px";
+    w.innerHTML = `<div style="background:#fff;border-radius:12px;padding:22px;max-width:340px;width:100%;text-align:center;color:#24303b"><b style="display:block;font-size:17px;margin-bottom:6px">Your PDF is ready</b><p style="margin:0 0 16px;font-size:14px;color:#66717d">Tap <b>Print or share</b>, then choose <b>Print</b>. You can also save it or send it.</p><button type="button" data-go class="btn wide" style="width:100%;margin-bottom:8px">Print or share</button><button type="button" data-x class="btn ghost wide" style="width:100%">Close</button></div>`;
+    w.addEventListener("click", async e => {
+      if (e.target.closest("[data-go]")) { try { await navigator.share({ files: [file], title: name }); } catch (err) { if (err?.name !== "AbortError") doc.save(name); } w.remove(); }
+      else if (e.target.closest("[data-x]") || e.target === w) w.remove();
+    });
+    document.body.appendChild(w);
+  }
   function print(o, items) {
+    if (iosApp()) return pdf(o, items); // iPhone app: print() does nothing there
     document.getElementById("poprint")?.remove();
     const { d, no } = build(o, items); document.body.appendChild(d);
     const prev = document.title; document.title = `${no} · Patriot Peptides USA`; // the file name if they save as PDF
@@ -67,7 +86,7 @@ ${tier ? `<dt>Tier</dt><dd>${esc(tier)}</dd>` : ""}${gLine ? `<dt>Group</dt><dd>
         if (n) doc.addPage();
         doc.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", 40, 40, W, part.height / pxPerPt);
       }
-      doc.save(`${String(no).replace(/[^\w.-]+/g, "_")}.pdf`);
+      { const nm = `${String(no).replace(/[^\w.-]+/g, "_")}.pdf`; iosApp() ? sharePdf(doc, nm) : doc.save(nm); }
     } catch (err) { P.toast(err.message || "Couldn't make the PDF."); }
     finally { d.classList.remove("pdfmode"); }
   }
