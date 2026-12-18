@@ -15,3 +15,7 @@
 --   (every 2 minutes) runs it on new shop orders and, if anything doesn't add up, writes "⚠ PRICE CHECK: …"
 --   at the top of the order's admin notes and puts an alert in the owner bell. It never changes prices.
 -- Read the live definitions with: select pg_get_functiondef('public.ppu_order_price_issues'::regproc);
+
+-- Dec 18 2026 (audit): migration discount_codes_owner_only dropped the policy that let any signed-in customer
+-- list active codes (partner codes included). Checkout still checks typed codes through validate_cart_discount_code().
+drop policy if exists "Authenticated customers can read active eligible discount codes" on public.discount_codes;
