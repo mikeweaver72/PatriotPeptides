@@ -35,7 +35,7 @@ const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").re
   fs.mkdirSync(path.join(OUT, "img/share"), { recursive: true }); fs.mkdirSync(path.join(OUT, "img/email/vials"), { recursive: true });
   const card = await c.newPage();
   for (const x of list) {
-    const ev = path.join(OUT, "img/email/vials", x.key + ".png"); if (!fs.existsSync(ev)) fs.writeFileSync(ev, Buffer.from(x.email.split(",")[1], "base64"));
+    const ev = path.join(OUT, "img/email/vials", x.key + ".png"); if (ONLY_CHANGED || !fs.existsSync(ev)) fs.writeFileSync(ev, Buffer.from(x.email.split(",")[1], "base64"));
     const bac = /bac/i.test(x.name);
     await card.setContent(`<!doctype html><html><head><style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap');

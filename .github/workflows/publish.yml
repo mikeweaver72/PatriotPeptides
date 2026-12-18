@@ -1,0 +1,120 @@
+# Publishes the website (Dec 18 2026, replaces "SEO pages and sitemap" and "Product share pages").
+#
+# Jeff approves every change to main (Settings > Rules: pull request + his approval), so the automatic jobs no
+# longer save anything back to main. Instead this job builds the site from main, adds the automatic parts, and
+# publishes the result to GitHub Pages:
+#   - product share pages + pictures for new or renamed products (tools/make_share_pages.js)
+#   - SEO product pages, A-Z page, js/pst-seo-map.js and sitemap.xml (tools/seo/build.mjs)
+# What the automatic parts made last time is kept in a GitHub cache (main only), so each run only redoes what changed.
+#
+# Runs: every change to main, hourly (new products get pictures), nightly 2:41 AM Pacific (SEO), and on demand.
+# Settings > Pages > Source must be "GitHub Actions".
+name: Publish site
+on:
+  # TESTING: on demand only until Settings > Pages is switched to GitHub Actions
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Publish to the live site (untick to only test the build)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # sitemap lastmod comes from git dates
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # What the automatic parts made on earlier runs. The key changes whenever main's own copies of their
+      # state files change, so a change approved into main always wins over the cache.
+      - name: Restore earlier automatic output
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: .gen
+          key: gen-${{ hashFiles('img/share/index.json', 'tools/seo/slugs.json', 'tools/make_share_pages.js', 'tools/seo/**') }}-${{ github.run_id }}
+          restore-keys: gen-${{ hashFiles('img/share/index.json', 'tools/seo/slugs.json', 'tools/make_share_pages.js', 'tools/seo/**') }}-
+
+      - name: Put earlier automatic output in place
+        run: |
+          if [ -f .gen/files.tar ]; then tar -xf .gen/files.tar; fi
+          if [ -f .gen/deleted.txt ]; then while IFS= read -r f; do [ -n "$f" ] && rm -f -- "$f"; done < .gen/deleted.txt; fi
+          git add -A && git -c user.name=publish -c user.email=publish@localhost commit -q -m "restored automatic output" || true
+
+      - name: New or renamed products?
+        id: check
+        run: echo "needed=$(node tools/share_pages_needed.js .)" >> "$GITHUB_OUTPUT"
+
+      - name: Install browser
+        if: steps.check.outputs.needed == 'yes'
+        run: |
+          npm i --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+
+      - name: Share pages and pictures for new or renamed products
+        if: steps.check.outputs.needed == 'yes'
+        run: |
+          node tools/make_share_pages.js . https://www.patriotpeptides-usa.com --changed
+          mkdir -p staging/img/share staging/img/email/vials
+          cp -f img/share/*.jpg img/share/index.json staging/img/share/ && cp -f img/email/vials/*.png staging/img/email/vials/
+          for f in $(ls *.html | grep -E -- '-pp-|^bac-w-'); do cp -f "$f" staging/; done
+
+      - name: SEO pages and sitemap
+        run: node tools/seo/build.mjs
+
+      - name: Keep this run's automatic output for next time
+        run: |
+          rm -rf node_modules
+          git add -A ':!.gen'
+          # everything that differs from main, so the next run starts from it
+          mkdir -p .gen
+          git diff --cached --name-only --diff-filter=d "${{ github.sha }}" > .gen/changed.txt || true
+          git diff --cached --name-only --diff-filter=D "${{ github.sha }}" > .gen/deleted.txt || true
+          if [ -s .gen/changed.txt ]; then tar -cf .gen/files.tar -T .gen/changed.txt; else rm -f .gen/files.tar; fi
+          echo "Automatic files differing from main: $(wc -l < .gen/changed.txt) changed, $(wc -l < .gen/deleted.txt) removed"
+
+      - name: Save automatic output
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: .gen
+          key: gen-${{ hashFiles('img/share/index.json', 'tools/seo/slugs.json', 'tools/make_share_pages.js', 'tools/seo/**') }}-${{ github.run_id }}
+
+      - name: Gather the site
+        run: |
+          mkdir -p _site
+          rsync -a --exclude '.git' --exclude '.github' --exclude '.gen' --exclude 'node_modules' --exclude '_site' ./ _site/
+          echo "Files in the site: $(find _site -type f | wc -l)"
+          test -f _site/index.html && test -f _site/CNAME && test -f _site/sitemap.xml
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
