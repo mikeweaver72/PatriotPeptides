@@ -119,6 +119,8 @@ async function gather(since: Date, discountId: string | null, tz = "America/Los_
     discountRow(discountId),
   ]);
   const sales = await upcomingSales(tz);
+  // Dec 18 2026 (Jeff): every product has a share picture (img/share/<slug>.jpg, rebuilt hourly when a name or strength changes)
+  const shareIdx: Rec = await fetch(`${SITE_URL}/img/share/index.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const live = (Array.isArray(products) ? products : []).filter((p: Rec) => !p.coming_soon && !p.merch_retired);
   const byKey = new Map(live.map((p: Rec) => [p.product_key, p]));
   const fresh = live.filter((p: Rec) => p.created_at && new Date(p.created_at) >= since);
@@ -134,14 +136,23 @@ async function gather(since: Date, discountId: string | null, tz = "America/Los_
   const labs = Array.isArray(coas) ? coas : [];
   // sale prices alone don't make a week "new": they can run for weeks. They ride along when something else is new.
   const news = fresh.length + restocked.length + labs.length + newPromos.length + (discount ? 1 : 0) + sales.length;
-  return { fresh, restocked, onSale, labs, newPromos, discount, sales, news, summary: { new_products: fresh.length, back_in_stock: restocked.length, on_sale: onSale.length, lab_results: labs.length, promotions: newPromos.length, discount_code: discount?.code || null, sales: sales.map(x => x.code) } };
+  return { fresh, restocked, onSale, labs, newPromos, discount, sales, news, shareIdx, summary: { new_products: fresh.length, back_in_stock: restocked.length, on_sale: onSale.length, lab_results: labs.length, promotions: newPromos.length, discount_code: discount?.code || null, sales: sales.map(x => x.code) } };
 }
 
 function compose(g: Rec, tz: string) {
   const price = (p: Rec) => p.sale_enabled && Number(p.sale_price) > 0 && Number(p.sale_price) < Number(p.price) ? `${money(p.sale_price)} (was ${money(p.price)})` : money(p.price);
   const list = (items: Rec[], fmt: (x: Rec) => string) => [...items.slice(0, LIST_MAX).map(x => `• ${fmt(x)}`), ...(items.length > LIST_MAX ? [`…and ${items.length - LIST_MAX} more in the shop`] : [])];
-  const lines: string[] = [g.news ? "Here's a quick look at what's new in the shop this week." : "Here's a quick look at the shop this week."];
-  if (g.fresh.length) lines.push("NEW THIS WEEK", ...list(g.fresh, p => `${label(p)} · ${price(p)}`));
+  // Dec 18 2026 (Jeff): wholesale kits get their own heading ("Wholesale products"), and the email shows a picture
+  // of the product it's promoting.
+  const isWh = (p: Rec) => /wholesale/i.test(String(p.category || ""));
+  const freshWh = g.fresh.filter(isWh), freshRetail = g.fresh.filter((p: Rec) => !isWh(p));
+  const news = [...g.fresh, ...g.restocked], allWh = news.length > 0 && news.every(isWh);
+  const star: Rec | undefined = freshRetail[0] || freshWh[0] || g.restocked[0] || g.onSale[0];
+  const shareSlug = star ? g.shareIdx?.[star.product_key]?.slug : "";
+  const image_url = !star ? "" : shareSlug ? `${SITE_URL}/img/share/${shareSlug}.jpg?v=${encodeURIComponent(String(star.strength || "").replace(/[^a-z0-9]/gi, ""))}` : `${SITE_URL}/img/email/vials/${encodeURIComponent(star.product_key)}.png`;
+  const lines: string[] = [allWh ? "Here's what's new on our Wholesale page this week." : g.news ? "Here's a quick look at what's new in the shop this week." : "Here's a quick look at the shop this week."];
+  if (freshRetail.length) lines.push("NEW THIS WEEK", ...list(freshRetail, p => `${label(p)} · ${price(p)}`));
+  if (freshWh.length) lines.push("NEW WHOLESALE PRODUCTS", ...list(freshWh, p => `${label(p)} · ${price(p)}`), "10-vial kits at wholesale pricing, on our Wholesale page.");
   if (g.restocked.length) lines.push("BACK IN STOCK", ...list(g.restocked, p => `${label(p)} · ${price(p)}`));
   if (g.onSale.length) lines.push("ON SALE NOW", ...list(g.onSale, p => `${label(p)} · ${price(p)}`));
   if (g.labs.length) lines.push("NEW LAB RESULTS", ...list(g.labs, c => [c.peptide_name, c.strength].filter(Boolean).join(" ") + (c.lot_number ? ` · lot ${c.lot_number}` : "")), "Every report is on its product page.");
@@ -151,9 +162,9 @@ function compose(g: Rec, tz: string) {
   let message = lines.join("\n");
   if (message.length > 2900) message = message.slice(0, 2900).replace(/\n[^\n]*$/, "") + "\n…and more in the shop";
 
-  const parts = [g.fresh.length && `${g.fresh.length} new`, g.restocked.length && `${g.restocked.length} back in stock`, g.labs.length && "new lab results", g.onSale.length && "sale prices"].filter(Boolean) as string[];
-  const subject = (!d && sale ? `${sale.live ? "On now" : "Coming up"}: ${sale.off} with code ${sale.code}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : d ? `${offText(d)} with code ${String(d.code).toUpperCase()}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : `This week at Patriot Peptides USA${parts.length ? `: ${parts.join(", ")}` : ""}`).slice(0, 140);
-  const headline = !d && sale ? `${sale.off[0].toUpperCase()}${sale.off.slice(1)} ${sale.live ? "this weekend" : "is coming"}, plus what's new` : d ? `${offText(d)[0].toUpperCase()}${offText(d).slice(1)} this week, plus what's new` : g.fresh.length ? "New in the shop this week" : g.restocked.length ? "Back in stock this week" : "Your weekly roundup";
+  const parts = [freshRetail.length && `${freshRetail.length} new`, freshWh.length && `${freshWh.length} new wholesale`, g.restocked.length && `${g.restocked.length} back in stock`, g.labs.length && "new lab results", g.onSale.length && "sale prices"].filter(Boolean) as string[];
+  const subject = (!d && sale ? `${sale.live ? "On now" : "Coming up"}: ${sale.off} with code ${sale.code}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : d ? `${offText(d)} with code ${String(d.code).toUpperCase()}${parts.length ? ` + ${parts.slice(0, 2).join(", ")}` : ""}` : allWh ? `New wholesale products: ${freshWh.length ? freshWh.slice(0, 2).map(label).join(", ") : g.restocked.slice(0, 2).map(label).join(", ")}` : `This week at Patriot Peptides USA${parts.length ? `: ${parts.join(", ")}` : ""}`).slice(0, 140);
+  const headline = !d && sale ? `${sale.off[0].toUpperCase()}${sale.off.slice(1)} ${sale.live ? "this weekend" : "is coming"}, plus what's new` : d ? `${offText(d)[0].toUpperCase()}${offText(d).slice(1)} this week, plus what's new` : allWh ? "New wholesale products this week" : g.fresh.length ? "New in the shop this week" : g.restocked.length ? "Back in stock this week" : "Your weekly roundup";
   const feature: Rec = d ? {
     feature_label: "This week's code",
     feature_title: `Use code ${String(d.code).toUpperCase()} for ${offText(d)}`,
@@ -165,8 +176,9 @@ function compose(g: Rec, tz: string) {
   } : promo ? { feature_label: "Promotion", feature_title: String(promo.title).slice(0, 160), feature_body: String(promo.body || "").slice(0, 1500) } : {};
   const code = d ? String(d.code).toUpperCase() : sale?.live ? sale.code : "";
   return {
-    subject, category: "Weekly Roundup", headline, message, ...feature,
-    button_text: "Shop now", button_url: `${SITE_URL}/catalog.html${code ? `?code=${encodeURIComponent(code)}` : ""}`,
+    subject, category: allWh ? "Wholesale Products" : "Weekly Roundup", headline, message, ...feature,
+    button_text: allWh ? "Shop wholesale" : "Shop now", button_url: `${SITE_URL}/${allWh ? "wholesale.html" : "catalog.html"}${code ? `?code=${encodeURIComponent(code)}` : ""}`,
+    image_url, image_alt: star ? label(star) : "",
     final_note: "Every lot is third-party tested before it ships. Products are for research use only.",
   };
 }
@@ -179,7 +191,7 @@ function buildEmail(c: Rec, firstName: string, unsub: string, banner = "") {
   const name = String(firstName || "").trim() || "there";
   const feature = c.feature_title || c.feature_body ? `<div style="margin:24px 0;padding:24px;border:1px solid #e8e3da;border-radius:8px;background:#faf9f6">${c.feature_label ? `<p style="margin:0 0 8px;color:#C8102E;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase">${esc(c.feature_label)}</p>` : ""}${c.feature_title ? `<h2 style="margin:0 0 12px;color:#12266E;font-family:Georgia,'Times New Roman',serif;font-size:25px;line-height:1.25;font-weight:500">${esc(c.feature_title)}</h2>` : ""}${paras(c.feature_body)}</div>` : "";
   const button = c.button_text && c.button_url ? `<p style="margin:26px 0"><a href="${esc(c.button_url)}" style="display:inline-block;padding:13px 22px;border-radius:5px;background:#12266E;color:#fff;text-decoration:none;font-weight:700">${esc(c.button_text)}</a></p>` : "";
-  const body = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f2ed">${banner}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f4f2ed"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:collapse;background:#fff;border:1px solid #e3ded3;border-radius:12px;overflow:hidden"><tr><td align="center" style="padding:28px 24px 24px;border-bottom:1px solid #C7CCD4"><a href="${esc(SITE_URL)}"><img src="${esc(LOGO_URL)}" width="245" alt="Patriot Peptides USA" style="display:block;width:245px;max-width:72%;height:auto;border:0"></a></td></tr><tr><td style="padding:36px 34px 38px;font-family:Arial,Helvetica,sans-serif"><p style="margin:0 0 12px;color:#C8102E;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase">${esc(c.category)}</p><h1 style="margin:0 0 18px;color:#12266E;font-family:Georgia,'Times New Roman',serif;font-size:36px;line-height:1.12;font-weight:500">${esc(c.headline)}</h1><p style="margin:0 0 15px;color:#24303b;font-size:16px;line-height:1.7">Hi ${esc(name)},</p>${paras(c.message)}${feature}${button}${c.final_note ? `<div style="margin-top:20px;color:#66717d;font-size:13px;line-height:1.65">${esc(c.final_note)}</div>` : ""}</td></tr><tr><td style="padding:24px 34px 26px;background:#12266E;font-family:Arial,Helvetica,sans-serif"><p style="margin:0 0 8px;color:#fff;font-size:14px;font-weight:700">Patriot Peptides USA</p><p style="margin:0 0 14px;color:#C7CCD4;font-size:13px;line-height:1.6">Products and information are provided for research purposes only. Not for human consumption.</p><p style="margin:0;color:#c9d1d9;font-size:12px;line-height:1.7"><a href="${esc(SITE_URL)}" style="color:#fff;text-decoration:none">patriotpeptides-usa.com</a> &nbsp;|&nbsp; <a href="mailto:${esc(REPLY_TO_EMAIL)}" style="color:#fff;text-decoration:none">${esc(REPLY_TO_EMAIL)}</a></p><p style="margin:14px 0 0;color:#9eabb7;font-size:11px;line-height:1.6">You are receiving this email because you subscribed to Patriot Peptides USA updates. <a href="${esc(unsub)}" style="color:#C7CCD4">Unsubscribe</a></p></td></tr></table></td></tr></table></body></html>`;
+  const body = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f2ed">${banner}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f4f2ed"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:collapse;background:#fff;border:1px solid #e3ded3;border-radius:12px;overflow:hidden"><tr><td align="center" style="padding:28px 24px 24px;border-bottom:1px solid #C7CCD4"><a href="${esc(SITE_URL)}"><img src="${esc(LOGO_URL)}" width="245" alt="Patriot Peptides USA" style="display:block;width:245px;max-width:72%;height:auto;border:0"></a></td></tr><tr><td style="padding:36px 34px 38px;font-family:Arial,Helvetica,sans-serif"><p style="margin:0 0 12px;color:#C8102E;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase">${esc(c.category)}</p><h1 style="margin:0 0 18px;color:#12266E;font-family:Georgia,'Times New Roman',serif;font-size:36px;line-height:1.12;font-weight:500">${esc(c.headline)}</h1><p style="margin:0 0 15px;color:#24303b;font-size:16px;line-height:1.7">Hi ${esc(name)},</p>${paras(c.message)}${c.image_url ? `<p style="margin:22px 0"><img src="${esc(c.image_url)}" alt="${esc(c.image_alt || "Product")}" width="560" style="display:block;width:560px;max-width:100%;height:auto;border:0;border-radius:8px"></p>` : ""}${feature}${button}${c.final_note ? `<div style="margin-top:20px;color:#66717d;font-size:13px;line-height:1.65">${esc(c.final_note)}</div>` : ""}</td></tr><tr><td style="padding:24px 34px 26px;background:#12266E;font-family:Arial,Helvetica,sans-serif"><p style="margin:0 0 8px;color:#fff;font-size:14px;font-weight:700">Patriot Peptides USA</p><p style="margin:0 0 14px;color:#C7CCD4;font-size:13px;line-height:1.6">Products and information are provided for research purposes only. Not for human consumption.</p><p style="margin:0;color:#c9d1d9;font-size:12px;line-height:1.7"><a href="${esc(SITE_URL)}" style="color:#fff;text-decoration:none">patriotpeptides-usa.com</a> &nbsp;|&nbsp; <a href="mailto:${esc(REPLY_TO_EMAIL)}" style="color:#fff;text-decoration:none">${esc(REPLY_TO_EMAIL)}</a></p><p style="margin:14px 0 0;color:#9eabb7;font-size:11px;line-height:1.6">You are receiving this email because you subscribed to Patriot Peptides USA updates. <a href="${esc(unsub)}" style="color:#C7CCD4">Unsubscribe</a></p></td></tr></table></td></tr></table></body></html>`;
   const text = [c.headline, `Hi ${name},`, c.message, c.feature_title, c.feature_body, c.button_text && c.button_url ? `${c.button_text}: ${c.button_url}` : "", c.final_note, `Unsubscribe: ${unsub}`].filter(Boolean).join("\n\n");
   return { html: body, text };
 }
