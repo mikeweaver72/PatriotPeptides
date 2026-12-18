@@ -11,7 +11,11 @@
 # Settings > Pages > Source must be "GitHub Actions".
 name: Publish site
 on:
-  # TESTING: on demand only until Settings > Pages is switched to GitHub Actions
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+    - cron: "41 9 * * *"
   workflow_dispatch:
     inputs:
       deploy:
