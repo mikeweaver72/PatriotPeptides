@@ -1,0 +1,6 @@
+-- Dec 18 2026 (Jeff): sample numbers on posted tests (applied as migration ppu_tests_sample_codes).
+-- ppu_tests gets sample_code (PPT-0001…, from ppu_test_code_seq via trigger ppu_tests_fill), product_key (guessed from the
+-- title + strength, editable in the owner app) and accession. ppu_tests_mine() now also returns sample_code to partners who joined.
+-- pst-gsa v10 reads the sample number in a certificate's lot and files it on the test (status results, results_url, note),
+-- on the product (coa_url/coa_label) and on the product's newest ppu_lots row without a coa_ref, and tells joined partners.
+-- See the migration in Supabase for the exact SQL.
