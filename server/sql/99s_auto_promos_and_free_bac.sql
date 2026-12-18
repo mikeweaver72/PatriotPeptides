@@ -10,3 +10,8 @@
 --      NEWYEAR15  15% off, Jan 1-4 2027
 --    To stop one: update ppu_auto_promos set enabled = false where discount_id = (select id from discount_codes where code = '...').
 --    To add a dated sale: create the code (active = false) and banner, then insert a 'dates' row with start_date/end_date.
+
+-- 3. Partner hand delivery (migration partner_hand_delivery_no_shipping, Dec 17 2026):
+--    ppu_group_members.hand_deliver; ppu_group_save(..., p_hand_deliver) and ppu_partner_place_order(..., p_hand_deliver)
+--    take the partner's "Jeff will hand deliver" choice; hand delivery = no flat shipping fee and no address needed.
+--    ppu_group_submit uses each member's choice. ppu-group-mail v11 says so in the "You're in" email.
