@@ -102,6 +102,8 @@ ${last ? `<p class="muted small" style="margin:6px 0 0">Last one went to ${last.
         const r = await callRoundup({ action: "draft", discount_id: roundupCfg?.next_discount_id || null }), c = r.content || {};
         ["subject", "category", "headline", "message", "feature_label", "feature_title", "feature_body", "button_text", "button_url", "final_note"].forEach(k => { if (f[k]) f[k].value = c[k] || ""; });
         if (c.feature_title || c.feature_body) f.querySelector("details.omore").open = true;
+        /* Dec 18 2026 (Jeff): attach the promoted product's picture */
+        if (c.image_url) { imageUrl = c.image_url; f.img.value = ""; f.querySelector("[data-bimg]").innerHTML = `Added: picture of ${esc(c.image_alt || "the product")} · <button type="button" class="linkish" data-bix>Remove</button>`; f.querySelector("details.omore").open = true; }
         st.textContent = r.news ? "Filled in from the last 7 days. Change anything you like, then Preview." : "Nothing new in the last 7 days, so this is a general note. Edit it, or pick a discount code above.";
         f.subject.scrollIntoView({ behavior: "smooth", block: "center" });
       } catch (err) { st.textContent = err.message; }
