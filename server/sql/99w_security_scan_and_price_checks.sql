@@ -1,0 +1,17 @@
+-- Dec 18 2026 (Jeff): applied live as migrations security_scan_cleanup_dec18, ppu_order_price_issues_fn
+-- (plus a tuning edit) and shop_order_code_and_price_checks. Summary of what they do:
+--
+-- * pst_tmp_load (old import helper) can't be called from outside; three functions got a fixed search_path.
+-- * Orders get price_check / price_checked_at. pst_a0_order_source marks orders inserted by the signed-in
+--   customer (the shop's bag) as {"src":"shop"}; partner, group and owner-made orders (built by server
+--   functions) are {"src":"server"} and aren't checked.
+-- * pst_a1_check_shop_code: the bag saves its code in ppu_code (pst_validate_order_discount only looked at
+--   discount_code, so codes were never checked or counted). Now the code is checked with the same rules as
+--   validate_cart_discount_code; a code discount with no code, or bigger than the code gives, is refused;
+--   discount_id is set so pst_record_order_discount_usage counts the use. Past uses were backfilled.
+-- * Customers can add order lines only to their own unpaid order within 30 minutes of placing it.
+-- * ppu_order_price_issues(order) compares an order with the catalog (sale and partner prices), free-gift
+--   rules, the best kit tier, the code, payment-method discounts and the total. pg_cron job ppu-price-check
+--   (every 2 minutes) runs it on new shop orders and, if anything doesn't add up, writes "⚠ PRICE CHECK: …"
+--   at the top of the order's admin notes and puts an alert in the owner bell. It never changes prices.
+-- Read the live definitions with: select pg_get_functiondef('public.ppu_order_price_issues'::regproc);
