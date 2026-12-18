@@ -33,7 +33,8 @@
     return [...by.values()];
   }
   const label = p => p.name || p.email || (p.phone ? nicePhone(p.phone) : "Customer");
-  const message = p => `Hi ${p.name ? p.name.split(/\s+/)[0] : "there"}, your ${join([...new Set(p.rows.map(item))])} ${new Set(p.rows.map(item)).size > 1 ? "are" : "is"} probably running low. Want me to set more aside for you? - Jeff, Patriot Peptides USA`;
+  // Dec 18 2026 (Jeff): a friendly check-in, not a sales push; RETURN10 is his returning-customer code (10% off)
+  const message = p => { const items = [...new Set(p.rows.map(item))]; return `Hi ${p.name ? p.name.split(/\s+/)[0] : "there"}, just checking in. Your ${join(items)} might be getting low soon. If you'd like a refill, code RETURN10 takes 10% off as a thank-you for coming back. No rush at all! - Jeff, Patriot Peptides USA`; };
 
   function show(el, rows, { phoneOf, sms }) {
     people = group(rows, phoneOf); smsLink = sms;
