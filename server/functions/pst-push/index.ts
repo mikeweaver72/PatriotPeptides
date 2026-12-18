@@ -90,7 +90,7 @@ async function once(kind: string, ref: string, user_id: string | null) {
 }
 async function isAdmin(u: Row) {
   const { data } = await admin.from("admin_users").select("*").or(`user_id.eq.${u.id},email.eq.${u.email}`);
-  return (data || []).some((r: Row) => r.is_active === true || r.active === true || r.is_admin === true || r.email === u.email);
+  return (data || []).some((r: Row) => r.is_active === true); // Dec 18 2026: a switched-off owner login is not an owner (also enforced in the database)
 }
 const lower = (v: unknown) => String(v ?? "").toLowerCase();
 const isShipping = (o: Row) => /shipping/i.test(o.customer_notes || "");
