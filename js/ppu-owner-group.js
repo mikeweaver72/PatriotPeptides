@@ -103,7 +103,7 @@ ${isNew ? `<label class="chk"><input type="checkbox" name="announce" checked> Em
     return { qty: Number(i.quantity || 0), pr: { sku: String(i.product_key || "").replace(/^PTR-/i, ""), name: i.product_name, amount: (isPack ? parts.slice(0, -1) : parts).join(" · "), price: Number(i.unit_price || 0), pack: /^each$/i.test(last) ? 1 : Number((last.match(/kit of (\d+)/i) || [])[1] || 10) } }; };
   async function loadLinked(id) {
     const { data: ln } = await db().from("ppu_group_linked").select("order_id").eq("group_id", id); const ids = (ln || []).map(x => x.order_id); if (!ids.length) return [];
-    const [o, it] = await Promise.all([db().from("orders").select("id,order_number,total,payment_status,order_status,status,shipping_name,customer_email,created_at").in("id", ids),
+    const [o, it] = await Promise.all([db().from("orders").select("id,order_number,total,payment_status,order_status,status,shipping_name,customer_email,customer_id,user_id,created_at").in("id", ids),
       db().from("order_items").select("order_id,product_key,product_name,product_strength,quantity,unit_price").in("order_id", ids)]);
     return (o.data || []).map(x => ({ ...x, lines: (it.data || []).filter(i => i.order_id === x.id).map(fromItem) }));
   }
@@ -134,7 +134,9 @@ ${isNew ? `<label class="chk"><input type="checkbox" name="announce" checked> Em
   function byPartner() {
     return partners.filter(p => p.status === "active").map(p => {
       const ls = board.lines.filter(l => l.partner_id === p.id), m = board.members.find(x => x.partner_id === p.id);
-      return { p, m, ls, n: ls.reduce((s, l) => s + l.qty, 0), sub: ls.reduce((s, l) => s + Number(l.pr.price || 0) * l.qty, 0), o: m?.order_id && board.orders.find(x => x.id === m.order_id) };
+      // Dec 18 2026 (Jeff): a partner whose own order is linked to this group is part of it too
+      const lk = (board.linked || []).filter(o => (p.user_id && (o.customer_id === p.user_id || o.user_id === p.user_id)) || (!p.user_id && p.email && String(o.customer_email || "").toLowerCase() === String(p.email).toLowerCase()));
+      return { p, m, ls, lk, n: ls.reduce((s, l) => s + l.qty, 0), sub: ls.reduce((s, l) => s + Number(l.pr.price || 0) * l.qty, 0), o: m?.order_id && board.orders.find(x => x.id === m.order_id) };
     }).sort((a, b) => b.sub - a.sub || String(a.p.name || a.p.email).localeCompare(b.p.name || b.p.email));
   }
   function minNote(r) {
@@ -158,15 +160,16 @@ ${isNew ? `<label class="chk"><input type="checkbox" name="announce" checked> Em
   const initials = n => String(n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   const paidTxt = o => String(o?.payment_status).toLowerCase() === "paid" ? `<span class="gbtag ok">Paid</span>` : `<span class="gbtag">Awaiting payment</span>`;
   function drawBoard() {
-    const g = board.g, open = g.status === "open", rows = byPartner(), inRows = rows.filter(r => r.n), outRows = rows.filter(r => !r.n), prods = byProduct();
+    const g = board.g, open = g.status === "open", rows = byPartner(), inRows = rows.filter(r => r.n || r.lk.length), outRows = rows.filter(r => !r.n && !r.lk.length), prods = byProduct();
     const lk = board.linked || [], lkKits = (board.extra || []).reduce((s, l) => s + l.qty, 0), lkSales = lk.reduce((s, o) => s + Number(o.total || 0), 0);
-    const tKits = inRows.reduce((s, r) => s + r.n, 0) + lkKits, tSales = inRows.reduce((s, r) => s + r.sub, 0) + lkSales, nOrders = inRows.length + lk.length;
+    const tKits = inRows.reduce((s, r) => s + r.n, 0) + lkKits, tSales = inRows.reduce((s, r) => s + r.sub, 0) + lkSales, nOrders = inRows.filter(r => r.n).length + lk.length;
     const costKnown = prods.every(x => board.costs[String(x.sku).toUpperCase()] != null);
     const cost = prods.reduce((s, x) => s + (board.costs[String(x.sku).toUpperCase()] || 0) * x.kits, 0), missing = prods.filter(x => board.costs[String(x.sku).toUpperCase()] == null);
     const past = new Date(g.cutoff_at) <= new Date(), soon = !past && new Date(g.cutoff_at) - Date.now() < 24 * 36e5;
     const first = n => String(n || "").split(/\s+/)[0] || "there";
     const partnerRow = r => { const wa = waNum(r.p.phone), msg = r.n ? `Hi ${first(r.p.name)}, you're in on the ${day(g.order_date)} group order with ${kits(r.n)}. You can change them until ${when(g.cutoff_at)} Pacific: ${LINK(g.id)}` : `Hi ${first(r.p.name)}, I'm placing a group order for ${day(g.order_date)}. Add your kits by ${when(g.cutoff_at)} Pacific: ${LINK(g.id)}`;
-      const detail = r.n ? [`${r.ls.every(l => packOf(l.pr) > 1) ? kits(r.n) : `${r.n} items`}`, r.m?.payment_method ? `pays by ${esc(r.m.payment_method)}` : "", r.m?.saved_at ? `saved ${esc(when(r.m.saved_at))}` : ""].filter(Boolean).join(" · ") : (r.p.user_id ? "Not in yet" : "Not in yet · hasn't signed in to the portal");
+      const lkTxt = r.lk.length ? `Linked order${r.lk.length === 1 ? "" : "s"} ${r.lk.map(o => esc(o.order_number || "")).join(", ")}` : "";
+      const detail = !r.n && r.lk.length ? lkTxt : r.n ? [lkTxt, `${r.ls.every(l => packOf(l.pr) > 1) ? kits(r.n) : `${r.n} items`}`, r.m?.payment_method ? `pays by ${esc(r.m.payment_method)}` : "", r.m?.saved_at ? `saved ${esc(when(r.m.saved_at))}` : ""].filter(Boolean).join(" · ") : (r.p.user_id ? "Not in yet" : "Not in yet · hasn't signed in to the portal");
       return `<div class="gbrow"><span class="gbav t${r.p.tier}">${esc(initials(r.p.name || r.p.email))}</span><span class="gbmain"><b>${esc(r.p.name || r.p.email)}</b> <span class="gbtier">Tier ${r.p.tier}</span><small>${detail}</small>${r.o ? `<small>Order <b>${esc(r.o.order_number)}</b> ${paidTxt(r.o)}</small>` : ""}${r.m?.notes ? `<small class="gbq">“${esc(r.m.notes)}”</small>` : ""}${r.n && open ? minNote(r) : ""}</span><span class="gbend">${r.n ? `<b>${money(r.sub)}</b>` : ""}${open && wa ? `<a class="gbwa" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(r.p.name || "")}">${IC.wa}</a>` : ""}</span></div>`; };
     host.innerHTML = `<div class="gb">
 <div class="gbtop"><button class="gback" type="button" data-glist>‹ Group orders</button>${open ? `<button class="gtext" type="button" data-gedit>Edit</button>` : ""}</div>
@@ -289,7 +292,9 @@ ${pos.length ? `<div class="gbox">${pos.map(po => `<button type="button" class="
     if (b("[data-gsavepo]")) return busy(b("[data-gsavepo]"), async () => { const po = await savePO(g); P.toast(`Saved ${po.po_number}`); openBoard(g.id); });
     if (b("[data-gcancel]")) return busy(b("[data-gcancel]"), async () => { if (!confirm("Cancel this group order? Partners won't be able to add to it. Nobody is emailed.")) return; const { error } = await db().from("ppu_group_orders").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", g.id); if (error) throw error; P.toast("Cancelled"); await loadList(); openBoard(g.id); });
     if (b("[data-gsubmit]")) return busy(b("[data-gsubmit]"), async () => {
-      const n = byPartner().filter(r => r.n).length; if (!confirm(`Place the group order now?\n\n${n} partner order${n === 1 ? "" : "s"} will be created, awaiting payment, and each partner gets an email with their total and how to pay. Partners can't change their kits after this.`)) return;
+      const n = byPartner().filter(r => r.n).length, nl = (board.linked || []).length;
+      const ride = nl ? `\n\n${nl} linked order${nl === 1 ? " rides" : "s ride"} along as ${nl === 1 ? "it is" : "they are"}: nothing new is charged for ${nl === 1 ? "it" : "them"}.` : "";
+      if (!confirm(`Place the group order now?\n\n${n ? `${n} new partner order${n === 1 ? "" : "s"} will be created, awaiting payment, and each partner gets an email with their total and how to pay.` : "No new partner orders are created."}${ride} Partners can't change their kits after this.`)) return;
       const { data, error } = await db().rpc("ppu_group_submit", { p_group: g.id }); if (error) throw error;
       let sent = 0; try { sent = (await callMail("placed", g.id)).filter(x => x.ok).length; } catch (er) { P.toast(`Placed, but the payment emails didn't go: ${er.message}. Use "Resend payment emails".`); }
       let po = null; try { po = await savePO(g); } catch (er) { P.toast(`Placed, but the group buy PO didn't save: ${er.message}. Use "Save the group buy PO".`); }
