@@ -190,7 +190,7 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
   const vialLiquid = p => (LIQUID.find(([re]) => re.test(String(p.display_name || ""))) || [])[1] || "";
   // v112 (Jeff, Nov 19 2026): liquids (BAC water and anything sold by the ml, or a Supply item) show clear water, not the powder cake
   const vialWater = p => /\d\s*ml\b/i.test(String(p.strength || "")) || /^supply$/i.test(String(p.category || "")) || /bac[\s-]*w|water/i.test(String(p.display_name || ""));
-  const vialSig = p => ["ppu5", p.product_key, vialName(p), vialStrength(p), vialHex(p), vialLiquid(p), vialWater(p) ? "water" : ""].join("|");
+  const vialSig = p => ["ppu6", p.product_key, vialName(p), vialStrength(p), vialHex(p), vialLiquid(p), vialWater(p) ? "water" : ""].join("|");
   const vialCache = new Map(); let vialAssets = null; const vialByKey = new Map();
   const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
   function vialAssetsP() {
