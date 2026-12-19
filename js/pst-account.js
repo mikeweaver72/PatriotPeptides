@@ -369,7 +369,7 @@ ${admin ? `<div class="setrow"><div><b>Store owner</b><span>The owner app (order
     try {
       const all = await P.products(), w = all.filter(p => P.coaHref(p));
       // Patriot: one card per compound. Lab, lot and purity once; each strength is a chip that opens its PDF.
-      const parse = l => { const parts = String(l || "").split(/\s*·\s*/).filter(Boolean); return { lab: parts.find(x => !/^lot\b|%$/i.test(x)) || "Independent lab", lot: (parts.find(x => /^lot\b/i.test(x)) || "").replace(/^lot\s*/i, ""), purity: parts.find(x => /%$/.test(x)) || "" }; };
+      const parse = l => { const parts = String(l || "").split(/\s*·\s*/).filter(Boolean); return { lab: parts.find(x => !/^lot\b|%$|^view coa$/i.test(x)) || "Independent lab", lot: (parts.find(x => /^lot\b/i.test(x)) || "").replace(/^lot\s*/i, ""), purity: parts.find(x => /%$/.test(x)) || "" }; };
       const isGsa = x => /gold standard|\/GSA-/i.test(`${x.coa_label || ""} ${x.coa_url || ""}`);
       // One card per compound and lab, so a Gold Standard report gets its own card instead of hiding under an older lab's card.
       const groups = P.groups(w).flatMap(g => { const by = new Map(); for (const x of g) { const k = parse(x.coa_label).lab; if (!by.has(k)) by.set(k, []); by.get(k).push(x); } return [...by.values()]; })
