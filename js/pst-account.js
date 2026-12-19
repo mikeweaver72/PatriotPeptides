@@ -45,16 +45,16 @@
     mine = await P.myProducts(await P.myHistory(user)).catch(() => []);
     const due = mine.filter(m => !m.inProgress && m.left <= 7).map(m => ({ days: m.left }));
     root.innerHTML = `<div class="hello"><img src="img/pst-emblem-96.webp" width="52" height="52" alt=""><div><small>${esc(profile?.customer_number ? "Customer PP-C" + profile.customer_number : "My account")}</small><h1 class="serif" style="font-size:2.2rem;margin:0">Hi, ${esc(P.firstName(profile, user))}</h1></div><button class="btn ghost sm hsign" type="button" data-signout>Sign out</button></div>${admin ? `<a class="ownercta" href="owner.html"><span class="oc-ic">${P.icon("box", 20)}</span><span><b>Open the owner app</b><small>Orders, payments, customers, products</small></span><span class="oc-go">›</span></a>` : ""}${partner && partner.status !== "paused" ? `<a class="ownercta" href="vendor.html"><span class="oc-ic">${P.icon("box", 20)}</span><span><b>Open your partner portal</b><small>${esc(partner.tier_name || "Partner")} ${partner.tier === 1 ? "· your code and earnings" : "· your pricing and orders"}</small></span><span class="oc-go">›</span></a>` : ""}
-<div class="acct"><nav class="atabs" aria-label="Account sections">${[["orders", "Orders"], ["running-low", `Running low${due.filter(d => d.days <= 7).length ? ` (${due.filter(d => d.days <= 7).length})` : ""}`], ["rewards", "Rewards"], ["profile", "Profile"], ["alerts", "Notifications"]].map(([k, t]) => `<button class="tab" type="button" data-tab="${k}">${t}</button>`).join("")}</nav><div data-pane></div></div>`;
+<div class="acct"><nav class="atabs" aria-label="Account sections">${[["orders", "Orders"], ["running-low", `Running low${due.filter(d => d.days <= 7).length ? ` (${due.filter(d => d.days <= 7).length})` : ""}`], ["subs", "Subscriptions"], ["rewards", "Rewards"], ["profile", "Profile"], ["alerts", "Notifications"]].map(([k, t]) => `<button class="tab" type="button" data-tab="${k}">${t}</button>`).join("")}</nav><div data-pane></div></div>`;
     root.addEventListener("click", accountClick);
     showTab((location.hash || "#orders").slice(1));
   }
   function showTab(k) {
-    if (!["orders", "running-low", "rewards", "profile", "alerts"].includes(k)) k = "orders";
+    if (!["orders", "running-low", "subs", "rewards", "profile", "alerts"].includes(k)) k = "orders";
     $$(".atabs .tab").forEach(b => { b.classList.toggle("on", b.dataset.tab === k); b.setAttribute("aria-selected", b.dataset.tab === k); });
     history.replaceState(null, "", "#" + k);
     const pane = $("[data-pane]");
-    ({ orders: paneOrders, "running-low": paneDue, rewards: paneRewards, profile: paneProfile, alerts: paneAlerts })[k](pane);
+    ({ orders: paneOrders, "running-low": paneDue, subs: paneSubs, rewards: paneRewards, profile: paneProfile, alerts: paneAlerts })[k](pane);
   }
   let legacy = [];
   function legacyHtml() {
@@ -90,6 +90,22 @@ ${unpaid ? `<div data-howpay="${o.id}" data-m="${esc(o.payment_method || "")}" d
     const out = [];
     orders.forEach(o => { const st = stageOf(o); if (st.bad) return; (items[o.id] || []).forEach(x => { const d = Number(x.reorder_reminder_days || 0); if (!d) return; const at = new Date(new Date(o.created_at).getTime() + d * 864e5); out.push({ o, x, at, days: Math.ceil((at - Date.now()) / 864e5) }); }); });
     const seen = new Set(); return out.sort((a, b) => b.o.created_at.localeCompare(a.o.created_at)).filter(d => { const k = d.x.product_key || d.x.product_name + d.x.product_strength; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.at - b.at);
+  }
+  /* Dec 18 2026: Subscribe & save. Refill orders are made automatically at 10% off (ppu_sub_run); change, skip, pause or cancel here. */
+  async function paneSubs(el) {
+    el.innerHTML = `<p class="muted">Loading…</p>`;
+    const r = await P.client().rpc("ppu_sub_mine"), list = r.data || [];
+    const every = s => `<select data-subevery="${esc(s.id)}" aria-label="How often">${[30, 45, 60, 90].map(d => `<option value="${d}"${d === s.every_days ? " selected" : ""}>Every ${d} days</option>`).join("")}</select>`;
+    el.innerHTML = `<h2 class="serif" style="font-size:2rem">Subscriptions</h2><p class="muted">Subscribe &amp; save: we make your refill order automatically at <b>10% off</b>, with your saved address. You pay the usual way and we ship it. Change, skip or cancel any time.</p>
+${r.error ? `<p class="notice err">${esc(r.error.message)}</p>` : list.length ? list.map(s => `<div class="dueitem" data-sub="${esc(s.id)}"><div><b>${esc(s.name)} ${esc(s.strength || "")}${s.quantity > 1 ? ` ×${s.quantity}` : ""}</b><span class="muted small" style="display:block">${s.status === "paused" ? "Paused" : `Next refill ${esc(P.fmtDate(s.next_date + "T12:00:00"))}`} · ${money(Number(s.price) * s.quantity * (1 - Number(s.percent_off) / 100))} after 10% off${s.last_order ? ` · last order ${esc(s.last_order)}` : ""}</span>${s.last_note ? `<span class="small" style="display:block">${esc(s.last_note)}</span>` : ""}</div>
+<div class="hask" style="flex-wrap:wrap;gap:6px">${every(s)}${s.status === "active" ? `<button class="btn ghost sm" type="button" data-subdo="skip">Skip next</button><button class="btn ghost sm" type="button" data-subdo="pause">Pause</button>` : `<button class="btn primary sm" type="button" data-subdo="resume">Resume</button>`}<button class="gtext" type="button" data-subdo="cancel">Cancel</button></div></div>`).join("")
+      : `<div class="empty">${P.icon("bell", 30)}<p>No subscriptions yet. On any product page, tap <b>Subscribe &amp; save 10%</b> to get it refilled automatically.</p><a class="btn primary" href="catalog.html">Shop</a></div>`}`;
+    if (!el.dataset.subbound) { el.dataset.subbound = "1";
+      const act = async (id, action, extra = {}) => { const x = await P.client().rpc("ppu_sub_change", { p_id: id, p_action: action, ...extra }); if (x.error) { P.toast(x.error.message); return; } P.toast({ skip: "Next refill skipped", pause: "Paused", resume: "Resumed", cancel: "Subscription cancelled", every: "Updated" }[action] || "Updated"); paneSubs(el); };
+      el.addEventListener("click", e => { const b = e.target.closest("[data-subdo]"); if (!b) return; const id = b.closest("[data-sub]").dataset.sub;
+        if (b.dataset.subdo === "cancel" && !confirm("Cancel this subscription? Orders already made aren't affected.")) return; act(id, b.dataset.subdo); });
+      el.addEventListener("change", e => { const s = e.target.closest("[data-subevery]"); if (s) act(s.dataset.subevery, "every", { p_days: Number(s.value) }); });
+    }
   }
   function paneDue(el) {
     el.innerHTML = `<h2 class="serif" style="font-size:2rem">Running low</h2><p class="muted">Estimates come from how often you reorder each item (or your reminder choice until there's history). No dosing info is used.</p>

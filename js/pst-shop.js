@@ -225,7 +225,7 @@ ${st.sub ? `<p class="muted small">${esc(st.sub)}</p>` : ""}
 ${group.length > 1 ? `<p class="kick" style="margin-top:14px">Strength ${P.CFG.showStock ? `<span class="muted" style="letter-spacing:.06em;text-transform:none">· ${inCount} of ${group.length} in stock</span>` : ""}</p><div class="strengths" role="group" aria-label="Choose a strength">${group.map(p => `<button type="button" class="sopt${P.qty(p) <= 0 ? " out" : ""}" data-key="${esc(p.product_key)}" aria-pressed="${p === cur}"><b>${esc(p.strength || "Standard")}</b><span>${money(P.unitPrice(p))}</span>${P.qty(p) > 0 ? (P.CFG.showStock ? `<small>${P.stock(p).t}</small>` : "") : "<small>Sold out</small>"}</button>`).join("")}</div>` : `<p class="muted">${esc(cur.strength || "")} vial</p>`}
 <div data-pdeal>${dealNote()}</div><div class="buy">${out ? "" : `<div class="qty"><button type="button" data-q="-1" aria-label="Fewer">−</button><input id="pq" value="${qty}" inputmode="numeric" aria-label="Quantity"><button type="button" data-q="1" aria-label="More">+</button></div>`}
 ${out ? `<button class="btn ghost wide" type="button" data-act2="avail">Request availability</button>` : `<button class="btn primary wide" type="button" data-act2="add">Add to bag · ${money(P.unitPrice(cur) * qty)}</button>`}</div>
-<div class="facts"><div${gsa ? " data-gsa-fact" : ""}>${P.icon("flask", 18)}<b>${coa ? "Lab report" : "COA pending"}</b>${coa ? `<a href="${esc(coa)}" target="_blank" rel="noopener">${esc(cur.coa_label || "View COA")}</a>` : "<span>At the lab</span>"}</div><div>${P.icon("truck", 18)}<b>Ships from the USA</b><span>USPS Priority</span></div><div>${P.icon("pin", 18)}<b>Free shipping</b><span>Over ${money(P.CFG.freeShip)} · else ${money(P.CFG.shipRate)}</span></div></div><div class="prate" data-prate hidden></div>
+<div class="facts"><div${gsa ? " data-gsa-fact" : ""}>${P.icon("flask", 18)}<b>${coa ? "Lab report" : "COA pending"}</b>${coa ? `<a href="${esc(coa)}" target="_blank" rel="noopener">${esc(cur.coa_label || "View COA")}</a>` : "<span>At the lab</span>"}</div><div>${P.icon("truck", 18)}<b>Ships from the USA</b><span>USPS Priority</span></div><div>${P.icon("pin", 18)}<b>Free shipping</b><span>Over ${money(P.CFG.freeShip)} · else ${money(P.CFG.shipRate)}</span></div></div><div class="prate" data-prate hidden></div>${!out && cur.category !== "Wholesale" && Number(P.unitPrice(cur)) > 10 ? `<button class="psub" type="button" data-act2="sub"><b>Subscribe &amp; save 10%</b><span>Refilled automatically every 30, 45, 60 or 90 days · ${money(P.unitPrice(cur) * 0.9)} each</span></button>` : ""}
 ${gsa ? `<div data-gsa="${esc(gsa)}"></div>` : ""}
 ${addons()}
 <p class="bulkn">${P.icon("box", 16)} Need 10+ vials? <a href="bulk-request.html">Request bulk pricing →</a></p>
@@ -243,6 +243,22 @@ ${addons()}
 <section class="wrap related" data-related></section><section class="wrap related" data-recent></section>`;
       seo(); recentRow(); P.recordRecent(cur);
       related(); ratings();
+    }
+    /* Dec 18 2026: Subscribe & save 10%: the refill order is made automatically on the date (ppu_sub_start / ppu_sub_run) */
+    async function subscribe() {
+      const u = await P.getUser().catch(() => null);
+      if (!u) { location.href = "login.html?redirect=" + encodeURIComponent(location.pathname.split("/").pop() + location.search); return; }
+      const each = P.unitPrice(cur) * 0.9;
+      const w = P.sheet(`<form class="osheet" data-subf><h2 class="serif">Subscribe &amp; save 10%</h2><p><b>${esc(cur.display_name)} ${esc(cur.strength || "")}</b> · ${money(each)} each <s class="muted">${money(P.unitPrice(cur))}</s></p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>How many<select name="q">${[1, 2, 3, 4, 5, 6].map(n => `<option${n === qty ? " selected" : ""}>${n}</option>`).join("")}</select></label><label>How often<select name="d"><option value="30">Every 30 days</option><option value="45">Every 45 days</option><option value="60">Every 60 days</option><option value="90">Every 90 days</option></select></label></div>
+<p class="small muted">On each refill date we make the order for you at 10% off with your saved address, and send you a notice. You pay the usual way and we ship it. Skip, change or cancel any time in My Account → Subscriptions. Today's purchase is separate: add it to your bag as usual.</p>
+<button class="btn primary wide">Start my subscription</button><p class="status" role="status" data-subst></p></form>`, { label: "Subscribe & save" });
+      w.querySelector("[data-subf]").addEventListener("submit", async e => {
+        e.preventDefault(); const f = e.target, st = f.querySelector("[data-subst]"); st.textContent = "Saving…";
+        const r = await P.client().rpc("ppu_sub_start", { p_key: cur.product_key, p_qty: Number(f.q.value), p_days: Number(f.d.value) });
+        if (r.error) { st.textContent = r.error.message; return; }
+        f.innerHTML = `<h2 class="serif">You're subscribed</h2><p>Your first refill of <b>${esc(cur.display_name)} ${esc(cur.strength || "")}</b> will be made on <b>${esc(P.fmtDate(r.data.next_date + "T12:00:00"))}</b>, at 10% off.</p><p class="small muted">Manage it any time in My Account → Subscriptions.</p><a class="btn primary wide" href="account.html#subs">See my subscriptions</a>`;
+      });
     }
     /* Dec 18 2026: verified buyers' order ratings (approved in the owner app), for this product's orders or else the whole shop */
     async function ratings() {
@@ -295,6 +311,7 @@ ${addons()}
       const ad = e.target.closest("[data-addon]"); if (ad) { P.addAndShow(ad.dataset.addon, 1); return; } // was unreachable: it sat after the data-act2 early return
       const b = e.target.closest("[data-act2]"); if (!b) return;
       if (b.dataset.act2 === "avail") P.openAvailability(cur);
+      if (b.dataset.act2 === "sub") subscribe();
       if (b.dataset.act2 === "zoom") P.vialStudio(cur).then(src => P.sheet(`<figure class="zoomfig"><img src="${src}" alt="${esc(cur.display_name)} ${esc(cur.strength || "")}"><figcaption>${esc(cur.display_name)} · ${esc(cur.strength || "")}<span>For research use only</span></figcaption></figure>`, { label: "Product photo" }));
       if (b.dataset.act2 === "add") P.addAndShow(cur.product_key, qty);
       if (b.dataset.act2 === "share") { const url = shareUrl, title = `${cur.display_name} ${cur.strength || ""} · Patriot Peptides USA`; if (navigator.share) navigator.share({ title, url }).catch(() => {}); else navigator.clipboard?.writeText(url).then(() => P.toast("Link copied")); }

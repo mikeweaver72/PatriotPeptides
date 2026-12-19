@@ -819,3 +819,4 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 [data-theme=light] .lcard .labok{color:#1f7a3d;border-color:rgba(31,122,61,.4)}
 /* Dec 18 2026: ratings on product pages */
 .prate{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line2,rgba(255,255,255,.15));border-radius:6px}.prhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.prhead span{font-size:13px;opacity:.75}.pstars{color:#f2c14e;letter-spacing:2px;font-size:17px}.prcats{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px;opacity:.85}
+.psub{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;margin:10px 0 4px;padding:12px 14px;min-height:48px;text-align:left;background:transparent;color:inherit;border:1px dashed var(--gold,#c9a54a);border-radius:6px;cursor:pointer}.psub b{color:var(--gold,#c9a54a);letter-spacing:.02em}.psub span{font-size:13px;opacity:.8}.psub:hover{background:rgba(201,165,74,.08)}

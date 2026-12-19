@@ -1,0 +1,7 @@
+-- Dec 18 2026 (Jeff): record of migrations applied in Supabase today:
+--  price_drop_5_dec18: every product $5 lower except $10-and-under items; wholesale kits put back right after (Jeff).
+--    Old prices in ppu_price_backup_20261218 (owners only) for a one-step undo.
+--  ppu_product_reviews(p_key): approved order ratings for orders with this product (or the shop) on product pages.
+--  ppu_subscribe_and_save: ppu_subscriptions + ppu_sub_start / ppu_sub_mine / ppu_sub_change (customer) and ppu_sub_run()
+--    (cron 'ppu-subscriptions', 14:07 UTC daily). Refill orders use code SUBSCRIBE10 (10%, kept inactive so it can't be typed
+--    at checkout) via ppu_code with price_check src 'server', so the price check accepts them. See Supabase for the SQL.
