@@ -1,6 +1,6 @@
 /* Patriot Peptides USA service worker (v4: pages always revalidate so uploads show up right away; v3: tells open pages when an alert arrives so the bell updates). Network-first pages, cached static files, push alerts.
    Admin pages and every Supabase call always go straight to the network. */
-const V = "ppu-v173";
+const V = "ppu-v175";
 const CORE = ["offline.html", "css/pst-bl.css?v=511", "css/patriot.css?v=97", "js/pst-core.js?v=566", "img/pst-emblem-96.webp", "img/pst-emblem-192.webp", "icons/icon-192.png", "icons/badge-96.png"];
 const ADMIN = /\/(admin|admin-coa|inventory|products|promotions|reports|customers|discounts|manual-order|availability-requests|bulk-requests)\.html$/;
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
@@ -18,7 +18,14 @@ self.addEventListener("fetch", e => {
   }
   const font = /fonts\.(googleapis|gstatic)\.com$/.test(u.hostname), lib = /cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com/.test(u.hostname);
   const ours = u.origin === location.origin && /\/(css\/pst-bl\.css|js\/pst-[a-z]+\.js|img\/|icons\/)/.test(u.pathname);
-  if (ours || font || lib) {
+  // Dec 19 2026: the site's own scripts, styles and pictures check for a newer copy first (cheap "not modified" answers),
+  // so a change Jeff asks for shows on the next open instead of after a second restart; the saved copy is only the offline fallback.
+  if (ours) {
+    e.respondWith(fetch(r, { cache: "no-cache" }).then(res => { if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put(r, c)); } return res; })
+      .catch(() => caches.match(r).then(m => m || Response.error())));
+    return;
+  }
+  if (font || lib) {
     e.respondWith(caches.open(V).then(c => c.match(r).then(hit => {
       const net = fetch(r).then(res => { if (res.ok || res.type === "opaque") c.put(r, res.clone()); return res; }).catch(() => hit);
       return hit || net;
