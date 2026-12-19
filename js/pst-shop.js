@@ -167,6 +167,8 @@ ${mine.length ? `<details class="myacc" data-myacc><summary><span class="myacc-t
         const hay = [p.display_name, p.strength, p.category, p.series, p.product_key, ...P.focuses(p)].filter(Boolean).join(" ").toLowerCase();
         return (!s || hay.includes(s)) && (!state.f || P.focuses(p).includes(state.f)) && (!state.c || (state.c === "blend" ? P.isBlend(p) : state.c === "wholesale" ? /wholesale/i.test(p.category || "") : p.category === "Supply"));
       });
+      // Jeff, Dec 19 2026: New arrivals lists only products added in the last 2 weeks
+      if (state.sort === "new") { const since = Date.now() - 14 * 864e5; list = list.filter(p => new Date(p.created_at || 0).getTime() >= since); }
       let gs = sortStockFirst(P.groups(list)); if (state.only) gs = gs.filter(P.gIn);
       const newest = g => Math.max(...g.map(x => new Date(x.created_at || 0).getTime())), best = g => g.some(x => x.hot_peptide || x.featured);
       const by = { price: (a, b) => P.gMin(a) - P.gMin(b), pricedesc: (a, b) => P.gMin(b) - P.gMin(a), name: (a, b) => P.cmpProduct(a[0], b[0]), new: (a, b) => newest(b) - newest(a), best: (a, b) => (best(b) - best(a)) || (P.gIn(b) - P.gIn(a)) || P.cmpProduct(a[0], b[0]) }[state.sort];
