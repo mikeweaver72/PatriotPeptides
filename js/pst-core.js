@@ -840,6 +840,7 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     const a = (h, t, k) => `<a href="${h}"${page === k ? ' aria-current="page"' : ""}>${t}</a>`;
     return `<a class="skip" href="#main">Skip to content</a>
 <div class="annc" data-annc>${ANNC_DEFAULT}</div>
+<div class="sister"><a href="https://starnstone.com/" target="_blank" rel="noopener noreferrer">Looking for skincare? Check out <b>Star &amp; Stone</b> ↗</a></div>
 <header class="hd"><div class="wrap hrow">
   <button class="mobi" type="button" data-act="drawer" aria-label="Menu" aria-controls="drawer">${icon("menu")}</button>
   <nav class="nav l" aria-label="Shop">
