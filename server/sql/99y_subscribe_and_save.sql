@@ -12,3 +12,4 @@
 -- Later Dec 18 2026: review gift became a SURPRISE gift Jeff picks at packing (ppu_review_gift_surprise: packing note + bell,
 --   no item). Refer a friend (ppu_customer_referrals, ppu_referral_reward_fix): REF-<name><4 digits> code per customer
 --   ($10 off first order, one use); $10 store credit to the referrer when the friend's order is paid (trigger ppu_referral_reward).
+-- Dec 19: receive_incoming_purchase_order_lines now receives unlinked lines (marked received, no stock). Applied as migration po_receive_unlinked_lines.

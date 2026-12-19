@@ -520,16 +520,20 @@ ${c.email ? `<button class="btn primary wide" type="button" data-sendinv>Email $
       return `<article class="pocard"><div class="pohd"><div><b>${esc(po)}</b><small>${r0.expected_arrival_date ? `Expected ${P.fmtDate(r0.expected_arrival_date)} · ${when(r0.expected_arrival_date)}` : "No arrival date"}${r0.vendor_name || r0.supplier_name ? ` · ${esc(r0.vendor_name || r0.supplier_name)}` : ""}</small></div><span class="opill ${late ? "bad" : "pend"}">${esc(String(r0.status || "ordered").replace(/_/g, " "))}</span></div>
 <div class="posum"><b>${vials}</b> vials · ${rs.length} product${rs.length === 1 ? "" : "s"}${po !== "(no PO number)" ? ` · <button type="button" class="linkish" data-poopen="${esc(po)}">Open: receive some, tracking, edit</button>` : ""}</div>
 <div class="polines">${rs.map(r => { const l = link(r), c = l && catBy[l.product_key]; return `<div class="poline${l ? "" : " warn"}">${c ? P.vial(c, 22) : `<span class="pov"></span>`}<span><b>${esc(l ? `${l.display_name} ${l.strength || ""}`.trim() : clean(r.product_name))}</b>${l ? "" : `<small>Not linked to one of your products</small><button type="button" class="btn ghost sm pomatch" data-pomatch="${esc(r.id)}">Match to a product</button>`}</span><em>×${Number(r.ordered_quantity || 0)}</em></div>`; }).join("")}</div>
-${un.length ? `<p class="small powarn">${P.icon("bell", 14)} ${un.length} item${un.length === 1 ? " isn't" : "s aren't"} linked to a product, so this order can't be received yet. Tap <b>Match to a product</b> on ${un.length === 1 ? "it" : "each one"}, then receive. (Add it under Products first if it isn't there.)</p>` : ""}
-${po !== "(no PO number)" ? `<button class="btn ${un.length ? "ghost" : "primary"} wide" type="button" data-recv="${esc(po)}"${un.length ? " disabled" : ""}>Receive ${vials} vials</button>` : ""}</article>`; }).join("")}` : "";
+${un.length ? `<p class="small powarn">${P.icon("bell", 14)} ${un.length} item${un.length === 1 ? " isn't" : "s aren't"} linked to a product. You can still receive the order: ${un.length === 1 ? "that line is" : "those lines are"} marked received without adding stock. Tap <b>Match to a product</b> first if you want ${un.length === 1 ? "it" : "them"} counted.</p>` : ""}
+${po !== "(no PO number)" ? `<button class="btn primary wide" type="button" data-recv="${esc(po)}">Receive ${vials} vials</button>` : ""}</article>`; }).join("")}` : "";
     el._pos = pos;
   }
   async function receivePO(po, el) {
     const rows = el._pos?.[po] || [], n = rows.reduce((s, r) => s + Number(r.ordered_quantity || 0), 0);
-    if (!(await confirmSheet(`Receive ${po}?`, `${rows.map(r => `• ${esc(r.product_name)} — ${r.ordered_quantity} vial(s)`).join("<br>")}<br><br>Total: ${n} vial(s). Confirm only after every vial has been inspected and counted.`, "Receive and add to stock"))) return;
-    const { data, error } = await P.client().rpc("receive_incoming_purchase_order", { p_po_number: po });
+    const lk = r => !!(r.product_id || r.product_key), un = rows.filter(r => !lk(r));
+    if (!(await confirmSheet(`Receive ${po}?`, `${rows.map(r => `• ${esc(r.product_name)} — ${r.ordered_quantity} vial(s)${lk(r) ? "" : " <i>(not linked: marked received, no stock added)</i>"}`).join("<br>")}<br><br>Total: ${n} vial(s). Confirm only after every vial has been inspected and counted.`, "Receive and add to stock"))) return;
+    // Dec 19 2026: received line by line so lines not linked to the catalog don't block the order
+    const ids = rows.filter(r => !["received", "cancelled"].includes(String(r.status || "ordered").toLowerCase())).map(r => String(r.id));
+    const { data, error } = await P.client().rpc("receive_incoming_purchase_order_lines", { p_po_number: po, p_line_ids: ids });
     if (error) { P.toast(error.message); return; }
-    P.toast(`${po} received: ${Number(data?.received_vials ?? n)} vials added`); stockPane(el);
+    P.toast(`${po} received: ${Number(data?.received_vials ?? n)} vials added${data?.unlinked_lines ? ` · ${data.unlinked_lines} unlinked line(s), no stock added` : ""}`); stockPane(el);
+    window.PPULotsOwner?.afterReceive(po, ids);
   }
   function countFlow(p, onDone) { // inventory.html saveRow: physical count with a required note, movement "physical_count"
     const cur = Number(p.current_inventory || 0);
