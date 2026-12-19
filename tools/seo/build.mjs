@@ -108,7 +108,7 @@ ${supply ? "" : `<h2>Lab report</h2><p>${gsa ? `Verified by Gold Standard Analyt
 <p><a href="catalog.html">Browse the full collection</a> · <a href="${AZ}">Research peptides A–Z</a> · <a href="research-library.html">Research notes</a></p></div>`;
   // outside [data-pdp], so it stays on the page after the shop script draws the product (Google reads the drawn page)
   const reading = supply ? [] : readingFor(slug);
-  const after = reading.length ? `<section class="wrap pad pdrel" aria-labelledby="pdrel-h"><h2 class="serif" id="pdrel-h">Related research notes</h2><ul>${reading.map(([f, t]) => `<li><a href="research/${f}.html">${esc(t)}</a></li>`).join("")}</ul><p><a href="${AZ}">Research peptides A–Z</a> · <a href="testing.html">How we test</a> · <a href="research-library.html">All research notes</a></p></section>` : "";
+  const after = reading.length ? `<section class="wrap pad pdrel" aria-labelledby="pdrel-h"><h2 class="serif" id="pdrel-h">Related research notes</h2><ul>${reading.map(([f, t]) => `<li><a href="research/${f}.html">${esc(t)}</a></li>`).join("")}</ul><p><a href="research/what-are-peptides.html">New to peptides? Start here</a> · <a href="${AZ}">Research peptides A–Z</a> · <a href="testing.html">How we test</a> · <a href="research-library.html">All research notes</a></p></section>` : `<section class="wrap pad pdrel"><p><a href="research/what-are-peptides.html">New to peptides? Start here</a> · <a href="${AZ}">Research peptides A–Z</a> · <a href="testing.html">How we test</a></p></section>`;
   const html = fromTemplate({ title, desc, canonical, robots: noindex ? "noindex,follow" : "", ogImage: img, jsonld, bodyAttrs: `data-page="product" data-key="${esc(p0.product_key)}"`, inner, after });
   return { html, noindex, keys: g.map(p => p.product_key), def: p0.product_key };
 }
@@ -128,7 +128,7 @@ function azIndex(groups, map) {
     crumbs(["Home", `${SITE}/`], ["Research peptides A–Z", canonical])] };
   const inner = `<div class="seo"><nav class="kick"><a href="./">Home</a> / Research peptides A–Z</nav>
 <h1>Research peptides A–Z</h1>
-<p>Every research peptide${blends.length ? " and multi-peptide blend" : ""} from ${BRAND}, in alphabetical order. Each links to its page with strengths, price, stock and lab report. See <a href="testing.html">how we test</a> and the <a href="research-library.html">research notes</a>.</p>
+<p>Every research peptide${blends.length ? " and multi-peptide blend" : ""} from ${BRAND}, in alphabetical order. Each links to its page with strengths, price, stock and lab report. See <a href="testing.html">how we test</a> and the <a href="research-library.html">research notes</a>. New to peptides? Start with <a href="research/what-are-peptides.html">What are peptides?</a></p>
 <h2>Research peptides (${singles.length})</h2><ul>${singles.map(item).join("")}</ul>
 ${blends.length ? `<h2 id="blends">Multi-peptide blends (${blends.length})</h2><ul>${blends.map(item).join("")}</ul>` : ""}
 <p class="ruo">${esc(RUO)}</p>
