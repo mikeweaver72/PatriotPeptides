@@ -1,0 +1,5 @@
+-- Dec 19 2026: applied as migration ppu_delete_vendor.
+-- public.ppu_delete_vendor(p_vendor_id uuid) -> jsonb, security definer, requires is_pst_admin().
+-- Deletes the vendor, its pst_vendor_prices and pst_vendor_catalog_items. Keeps history: incoming_inventory,
+-- ppu_lots, ppu_group_pos and ppu_po_crypto_payments keep vendor_name (filled from company_name if blank) and get vendor_id = null.
+-- Owner app: Vendors -> open a vendor -> "Delete vendor" (js/pst-owner-ops3.js vendorSheet).

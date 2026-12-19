@@ -423,8 +423,17 @@ ${v ? `<p class="muted small">${esc(v.pst_vendor_id || "")}</p>` : `<label>Vendo
 <label>Note<input name="cnote" value="${esc(v?.crypto_note || "")}" placeholder="e.g. only TRC20, confirm with vendor first"></label>
 <p class="muted small">Double-check the address and network with the vendor. Crypto sent to a wrong address or network can't be brought back.</p></details>
 ${v ? `<label class="toggle"><input type="checkbox" name="act"${v.is_active !== false ? " checked" : ""}> Active (shows up on new orders)</label>` : ""}
-<p class="status" data-vs></p><button class="btn primary wide" type="submit">${v ? "Save" : "Add vendor"}</button></form>`, "Vendor");
+<p class="status" data-vs></p><button class="btn primary wide" type="submit">${v ? "Save" : "Add vendor"}</button>
+${v ? `<button class="btn danger wide" type="button" data-vdel style="margin-top:10px">Delete vendor</button>` : ""}</form>`, "Vendor");
     const f = w.querySelector("form");
+    // Dec 19 2026 (Jeff): delete a vendor for good. Its price list goes; past POs and lots keep the vendor's name.
+    const del = f.querySelector("[data-vdel]");
+    if (del) del.addEventListener("click", async () => {
+      if (!(await window.PSTOps.confirmSheet(`Delete ${esc(v.company_name)}?`, `This removes the vendor and its price list for good. Past purchase orders and lots stay, still showing the name ${esc(v.company_name)}. This can't be undone. To just hide them from new orders, turn off Active instead.`, "Delete vendor", true))) { vendorSheet(v, then); return; }
+      const { data: d, error } = await P.client().rpc("ppu_delete_vendor", { p_vendor_id: v.id });
+      if (error) { P.toast(error.message); return; }
+      P.closeSheet(); P.toast(`${d?.vendor || "Vendor"} deleted · ${d?.prices_removed ?? 0} prices removed · ${d?.po_lines_kept ?? 0} PO lines kept`); then && then();
+    });
     f.addEventListener("submit", async e => { e.preventDefault(); const st = f.querySelector("[data-vs]"), cn = f.cn.value.trim(), lead = Number(f.lt.value || 10);
       if (!cn) { st.textContent = "Company name is required."; return; }
       if (v && (!Number.isFinite(lead) || lead < 0)) { st.textContent = "Lead time must be zero or more."; return; }
