@@ -12,11 +12,15 @@
       : multi ? `<a class="btn ghost sm qa" href="${P.productUrl(p)}">Choose strength</a>`
         : `<button class="btn primary sm qa" type="button" data-add="${esc(p.product_key)}">Add to bag</button>`;
     const bd = P.badges(g); if (P.isBlend(p) && !bd.length) bd.push("Blend");
+    // Dec 18 2026: "Lab tested" badge on the card, one tap to the certificate (Gold Standard or uploaded COA)
+    const tp = [p, ...g].find(x => (window.PSTGSA && PSTGSA.acc(x.coa_url)) || P.coaHref(x)), tg = tp && window.PSTGSA ? PSTGSA.acc(tp.coa_url) : "";
+    const tc = tp ? (tg ? PSTGSA.certUrl(tg) : P.coaHref(tp)) : "", tlot = tp ? (String(tp.coa_label || "").match(/lot\s*[:#]?\s*([\w.\-]+)/i) || [])[1] || "" : "";
+    const lab = tc ? `<a class="labok" href="${esc(tc)}" target="_blank" rel="noopener" data-coapeek="${esc(tc)}"${tg ? ` data-gsa-acc="${esc(tg)}"` : ""} data-coatitle="${esc(`${tp.display_name} ${tp.strength || ""} · lab report`)}" aria-label="Lab report for ${esc(tp.display_name)}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>${tg ? "Gold Standard tested" : "Lab tested"}${tlot ? ` · Lot ${esc(tlot)}` : ""}</a>` : "";
     return `<article class="lcard${out ? " isout" : ""}">${bd.length ? `<span class="tag">${esc(bd[0])}</span>` : ""}${P.heart(p, "onc")}
 <a href="${P.productUrl(p)}" class="limg" tabindex="-1" aria-hidden="true">${P.vial(p, opts.w || 84)}</a>
 <a href="${P.productUrl(p)}"><h3>${esc(t.main)}</h3></a>${t.sub ? `<span class="sub">${esc(t.sub)}</span>` : ""}
 <span class="sz">${esc(g.map(x => x.strength).filter(Boolean).join(" · "))}</span>
-<span class="pr">${multi ? "from " : ""}${money(P.gMin(g))}</span>
+<span class="pr">${multi ? "from " : ""}${money(P.gMin(g))}</span>${lab}
 <span class="stk stk-${out ? (p.incoming_quantity ? "inc" : g.some(x => x.coming_soon) ? "soon" : "out") : st.k}">${out ? (p.incoming_quantity ? "On order" : g.some(x => x.coming_soon) ? "Coming soon" : "Sold out") : st.t}</span>${action}</article>`;
   }
   function bindCards(root) {
@@ -183,6 +187,7 @@ ${mine.length ? `<details class="myacc" data-myacc><summary><span class="myacc-t
   }
 
   /* ---------------- PRODUCT ---------------- */
+  const rateCache = {};
   async function product() {
     dealsP().then(() => { const el = document.querySelector("[data-pdeal]"); if (el && !el.innerHTML) el.innerHTML = dealNote(); });
     const host = $("[data-pdp]"), key = P.params.get("key") || P.params.get("id") || document.body.dataset.key || ""; // SEO product pages carry their product code
@@ -220,7 +225,7 @@ ${st.sub ? `<p class="muted small">${esc(st.sub)}</p>` : ""}
 ${group.length > 1 ? `<p class="kick" style="margin-top:14px">Strength ${P.CFG.showStock ? `<span class="muted" style="letter-spacing:.06em;text-transform:none">· ${inCount} of ${group.length} in stock</span>` : ""}</p><div class="strengths" role="group" aria-label="Choose a strength">${group.map(p => `<button type="button" class="sopt${P.qty(p) <= 0 ? " out" : ""}" data-key="${esc(p.product_key)}" aria-pressed="${p === cur}"><b>${esc(p.strength || "Standard")}</b><span>${money(P.unitPrice(p))}</span>${P.qty(p) > 0 ? (P.CFG.showStock ? `<small>${P.stock(p).t}</small>` : "") : "<small>Sold out</small>"}</button>`).join("")}</div>` : `<p class="muted">${esc(cur.strength || "")} vial</p>`}
 <div data-pdeal>${dealNote()}</div><div class="buy">${out ? "" : `<div class="qty"><button type="button" data-q="-1" aria-label="Fewer">−</button><input id="pq" value="${qty}" inputmode="numeric" aria-label="Quantity"><button type="button" data-q="1" aria-label="More">+</button></div>`}
 ${out ? `<button class="btn ghost wide" type="button" data-act2="avail">Request availability</button>` : `<button class="btn primary wide" type="button" data-act2="add">Add to bag · ${money(P.unitPrice(cur) * qty)}</button>`}</div>
-<div class="facts"><div${gsa ? " data-gsa-fact" : ""}>${P.icon("flask", 18)}<b>${coa ? "Lab report" : "COA pending"}</b>${coa ? `<a href="${esc(coa)}" target="_blank" rel="noopener">${esc(cur.coa_label || "View COA")}</a>` : "<span>At the lab</span>"}</div><div>${P.icon("truck", 18)}<b>Ships from the USA</b><span>USPS Priority</span></div><div>${P.icon("pin", 18)}<b>Free shipping</b><span>Over ${money(P.CFG.freeShip)} · else ${money(P.CFG.shipRate)}</span></div></div>
+<div class="facts"><div${gsa ? " data-gsa-fact" : ""}>${P.icon("flask", 18)}<b>${coa ? "Lab report" : "COA pending"}</b>${coa ? `<a href="${esc(coa)}" target="_blank" rel="noopener">${esc(cur.coa_label || "View COA")}</a>` : "<span>At the lab</span>"}</div><div>${P.icon("truck", 18)}<b>Ships from the USA</b><span>USPS Priority</span></div><div>${P.icon("pin", 18)}<b>Free shipping</b><span>Over ${money(P.CFG.freeShip)} · else ${money(P.CFG.shipRate)}</span></div></div><div class="prate" data-prate hidden></div>
 ${gsa ? `<div data-gsa="${esc(gsa)}"></div>` : ""}
 ${addons()}
 <p class="bulkn">${P.icon("box", 16)} Need 10+ vials? <a href="bulk-request.html">Request bulk pricing →</a></p>
@@ -237,7 +242,19 @@ ${addons()}
         : `<div class="qty sm"><button type="button" data-q="-1" aria-label="Fewer">−</button><span data-qv>${qty}</span><button type="button" data-q="1" aria-label="More">+</button></div><button class="btn primary" type="button" data-act2="add">Add · ${money(P.unitPrice(cur) * qty)}</button>`}</div>
 <section class="wrap related" data-related></section><section class="wrap related" data-recent></section>`;
       seo(); recentRow(); P.recordRecent(cur);
-      related();
+      related(); ratings();
+    }
+    /* Dec 18 2026: verified buyers' order ratings (approved in the owner app), for this product's orders or else the whole shop */
+    async function ratings() {
+      const el = $("[data-prate]"); if (!el) return;
+      const k = cur.display_name; let r = rateCache[k];
+      if (!r) { try { const x = await P.client().rpc("ppu_product_reviews", { p_key: cur.product_key }); r = rateCache[k] = x.data || {}; } catch { return; } }
+      const n = Number(r.count || 0); if (!n || (r.scope === "store" && n < 3) || !el.isConnected) return;
+      const star = v => { const f = Math.round(Number(v) || 0); return `<span class="pstars" aria-hidden="true">${"★".repeat(f)}${"☆".repeat(4 - f)}</span>`; };
+      const cats = [["accuracy", "Order accuracy"], ["shipping", "Shipping speed"], ["packaging", "Packaging"], ["service", "Communication"]];
+      el.innerHTML = `<div class="prhead">${star(r.overall)}<b>${Number(r.overall).toFixed(1)} out of 4</b><span>${n} verified ${n === 1 ? "order" : "orders"}${r.scope === "store" ? " across the shop" : " with this product"}</span></div>
+<div class="prcats">${cats.map(([c, l]) => r[c] != null ? `<span>${esc(l)} <b>${Number(r[c]).toFixed(1)}</b></span>` : "").join("")}</div>`;
+      el.hidden = false;
     }
     /* his own write-up when he's added one in the owner app, otherwise plain facts only (no claims) */
     function summary() {

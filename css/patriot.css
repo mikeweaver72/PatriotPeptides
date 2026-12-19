@@ -812,3 +812,10 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 .pcset label{display:block;margin:6px 0}.pcset input{width:90px;margin:0 4px}
 .gbox:has(.pctab){overflow-x:auto}
 .pctab button.linkish{background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
+
+/* Dec 18 2026: lab-tested badge on shop cards */
+.lcard .labok{display:inline-flex;align-items:center;gap:5px;margin:2px 0 8px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#7fd99a;border:1px solid rgba(127,217,154,.45);border-radius:999px;padding:4px 10px;min-height:28px;text-decoration:none;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcard .labok:hover{background:rgba(127,217,154,.12)}
+[data-theme=light] .lcard .labok{color:#1f7a3d;border-color:rgba(31,122,61,.4)}
+/* Dec 18 2026: ratings on product pages */
+.prate{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line2,rgba(255,255,255,.15));border-radius:6px}.prhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.prhead span{font-size:13px;opacity:.75}.pstars{color:#f2c14e;letter-spacing:2px;font-size:17px}.prcats{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px;opacity:.85}
