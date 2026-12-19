@@ -2,7 +2,7 @@
    Customers rate each shipped/delivered order on 4 things, 1–4 stars. Stars only: no comment box (Mike/Jeff, Nov 17 2026), so nobody can post "results" (rate.html?order=PP-O…,
    linked from My Account → Orders and from the Delivered email). Jeff approves ratings in the owner app (More → Reviews);
    only approved ones count toward the homepage section ([data-reviews] on index.html).
-   Dec 18 2026: every rating earns a free 3 mL BAC water on the next paid order (ppu_review_gifts), whatever the stars; the pages say so.
+   Dec 18 2026: every rating earns a surprise free gift in the next paid order (ppu_review_gifts: packing note + owner bell), whatever the stars; the pages say so.
    Database: ppu_reviews + ppu_submit_review() + ppu_public_reviews() (server/sql/99e_reviews.sql).
    ?demo=1 on any page shows sample ratings so the experience can be previewed before real ones exist. */
 (() => {
@@ -64,7 +64,7 @@ ${rec.length ? `<div class="rvlist"><span class="kick">Latest ratings</span>${re
     const pick = { accuracy: mine?.accuracy || 0, shipping: mine?.shipping || 0, packaging: mine?.packaging || 0, service: mine?.service || 0 };
     root.innerHTML = `<div class="rate"><span class="kick">Order ${esc(o.order_number)}${o.created_at ? ` · ${esc(P.fmtDate ? P.fmtDate(o.created_at) : o.created_at)}` : ""}</span>
 <h1 class="serif">How did we do?</h1>
-<p class="muted">Rate each one from 1 to 4 stars. It takes about 20 seconds. <b>Thank-you gift:</b> any honest rating, good or bad, gets a free 3 mL BAC water on your next order.${mine ? ` <b>You rated this order already; changes go back to Jeff for approval.</b>` : ""}</p>
+<p class="muted">Rate each one from 1 to 4 stars. It takes about 20 seconds. <b>Thank-you gift:</b> any honest rating, good or bad, gets a surprise free gift in your next order.${mine ? ` <b>You rated this order already; changes go back to Jeff for approval.</b>` : ""}</p>
 <form data-rform novalidate>
 ${CATS.map(([k, t, s]) => `<fieldset class="rrow" data-k="${k}"><legend><b>${esc(t)}</b><small>${esc(s)}</small></legend>
 <div class="rpick" role="radiogroup" aria-label="${esc(t)}">${[1, 2, 3, 4].map(n => `<button type="button" role="radio" aria-checked="${pick[k] === n}" aria-label="${n} star${n > 1 ? "s" : ""}, ${WORDS[n]}" data-n="${n}"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></button>`).join("")}<span class="rword" aria-live="polite">${pick[k] ? WORDS[pick[k]] : ""}</span></div></fieldset>`).join("")}
@@ -81,7 +81,7 @@ ${CATS.map(([k, t, s]) => `<fieldset class="rrow" data-k="${k}"><legend><b>${esc
             let fail = "";
       if (!DEMO) { const { error } = await P.client().rpc("ppu_submit_review", { p_order: o.order_number, p_accuracy: pick.accuracy, p_shipping: pick.shipping, p_packaging: pick.packaging, p_service: pick.service, p_comment: null }); if (error) fail = error.message; }
       if (fail) { btn.disabled = false; btn.textContent = "Send my rating"; err.textContent = fail; err.hidden = false; return; }
-      root.innerHTML = `<div class="empty"><div class="rdone">${stars(avg(pick), 28)}</div><h1 class="serif">Thank you</h1><p>Your rating for ${esc(o.order_number)} is in. Thanks for taking a moment.</p><p class="small">As a thank-you, a free 3 mL BAC water will be added to your next order once it's paid.</p><div class="rbtns"><a class="btn primary" href="catalog.html">Shop the collection</a><a class="btn ghost" href="account.html#orders">My orders</a></div></div>`;
+      root.innerHTML = `<div class="empty"><div class="rdone">${stars(avg(pick), 28)}</div><h1 class="serif">Thank you</h1><p>Your rating for ${esc(o.order_number)} is in. Thanks for taking a moment.</p><p class="small">As a thank-you, a surprise free gift will go in your next order.</p><div class="rbtns"><a class="btn primary" href="catalog.html">Shop the collection</a><a class="btn ghost" href="account.html#orders">My orders</a></div></div>`;
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
