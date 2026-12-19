@@ -882,7 +882,7 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     return `<nav class="tabbar" aria-label="App">${t("index.html", "home", "home", "Home")}${t("catalog.html", "catalog", "shop", "Shop")}${t("cart.html", "cart", "bag", "Bag")}${t("account.html", "account", "user", "Account")}</nav>`;
   }
   function footer() {
-    const pay = ["Venmo", "Cash App"];
+    const pay = ["Venmo", "Cash App", "Crypto (ETH)"]; // Dec 19 2026: crypto added at checkout
     return `<footer class="ft"><div class="wrap">
   <section class="news" aria-label="Restock alerts"><div><b class="serif">Restocks &amp; members-only deals</b><span>First word when something's back, plus the occasional code. No spam.</span></div>
   <form class="nform" action="register.html"><label class="sr" for="nem">Email</label><input id="nem" type="email" name="email" placeholder="Your email" autocomplete="email" required><input type="hidden" name="news" value="1"><button class="btn primary sm">Sign me up</button></form></section>
