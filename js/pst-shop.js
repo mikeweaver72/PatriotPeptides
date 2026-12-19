@@ -160,7 +160,7 @@ ${mine.length ? `<details class="myacc" data-myacc><summary><span class="myacc-t
     let all = [], bestRank = null;
     const loadBest = async () => { if (bestRank) return; try { const { data } = await P.client().rpc("ppu_best_sellers", { p_limit: 8 }); bestRank = new Map((data || []).map(r => [r.display_name, r.rank])); } catch { bestRank = new Map(); } };
     const TABS = [["", "", "All"], ["f", "performance", "Performance"], ["f", "recovery", "Recovery"], ["f", "longevity", "Longevity"], ["c", "blend", "Blends"], ["c", "supply", "Supplies"], ["c", "wholesale", "Wholesale"]];
-    function drawTabs() { tabs.innerHTML = TABS.map(([k, v, t]) => `<button class="tab" type="button" data-k="${k}" data-v="${v}" aria-pressed="${k ? state[k] === v : !state.f && !state.c}">${t}</button>`).join(""); }
+    function drawTabs() { tabs.innerHTML = TABS.map(([k, v, t]) => `<button class="tab" type="button" data-k="${k}" data-v="${v}" aria-pressed="${k ? state[k] === v : !state.f && !state.c}">${t}</button>`).join("") + `<a class="tab" href="kit.html">Build a kit</a>`; } // Dec 19 2026: kit builder easy to find
     function syncUrl() { const u = new URLSearchParams(); if (state.s) u.set("search", state.s); if (state.f) u.set("focus", state.f); if (state.c === "blend") u.set("category", "Multi-Peptide Product"); if (state.c === "supply") u.set("category", "Supply"); if (state.c === "wholesale") u.set("category", "Wholesale"); if (state.only) u.set("stock", "1"); if (state.sort && state.sort !== "name") u.set("sort", state.sort); history.replaceState(null, "", "catalog.html" + (u.toString() ? "?" + u : "")); }
     function draw() {
       const s = state.s.trim().toLowerCase();
