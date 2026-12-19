@@ -269,7 +269,7 @@ ${addons()}
       const star = v => { const f = Math.round(Number(v) || 0); return `<span class="pstars" aria-hidden="true">${"★".repeat(f)}${"☆".repeat(4 - f)}</span>`; };
       const cats = [["accuracy", "Order accuracy"], ["shipping", "Shipping speed"], ["packaging", "Packaging"], ["service", "Communication"]];
       el.innerHTML = `<div class="prhead">${star(r.overall)}<b>${Number(r.overall).toFixed(1)} out of 4</b><span>${n} verified ${n === 1 ? "order" : "orders"}${r.scope === "store" ? " across the shop" : " with this product"}</span></div>
-<div class="prcats">${cats.map(([c, l]) => r[c] != null ? `<span>${esc(l)} <b>${Number(r[c]).toFixed(1)}</b></span>` : "").join("")}</div>`;
+<div class="prcats">${cats.map(([c, l]) => r[c] != null ? `<span>${esc(l)} <b>${Number(r[c]).toFixed(1)}</b></span>` : "").join("")}</div><p class="muted small" style="margin:6px 0 0">Raters get a small free gift for rating an order, whatever stars they give.</p>`;
       el.hidden = false;
     }
     /* his own write-up when he's added one in the owner app, otherwise plain facts only (no claims) */

@@ -5,3 +5,7 @@
 --  ppu_subscribe_and_save: ppu_subscriptions + ppu_sub_start / ppu_sub_mine / ppu_sub_change (customer) and ppu_sub_run()
 --    (cron 'ppu-subscriptions', 14:07 UTC daily). Refill orders use code SUBSCRIBE10 (10%, kept inactive so it can't be typed
 --    at checkout) via ppu_code with price_check src 'server', so the price check accepts them. See Supabase for the SQL.
+-- Later Dec 18 2026: ppu_review_gift migration. Every order rating (any stars) earns a free 3 mL BAC water
+--   (ppu_store_settings.review_gift_key) on the customer's next paid order: ppu_review_gifts + triggers ppu_review_gift_earn
+--   (on ppu_reviews insert) and ppu_review_gift_give (orders payment_status -> paid; $0 item + pst_complimentary_order_additions).
+-- Also: 165 hidden products PSTP100030-PSTP100194 created from vendor lists; duplicate PSTP100029 deleted.
