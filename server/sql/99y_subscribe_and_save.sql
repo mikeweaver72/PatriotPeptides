@@ -9,3 +9,6 @@
 --   (ppu_store_settings.review_gift_key) on the customer's next paid order: ppu_review_gifts + triggers ppu_review_gift_earn
 --   (on ppu_reviews insert) and ppu_review_gift_give (orders payment_status -> paid; $0 item + pst_complimentary_order_additions).
 -- Also: 165 hidden products PSTP100030-PSTP100194 created from vendor lists; duplicate PSTP100029 deleted.
+-- Later Dec 18 2026: review gift became a SURPRISE gift Jeff picks at packing (ppu_review_gift_surprise: packing note + bell,
+--   no item). Refer a friend (ppu_customer_referrals, ppu_referral_reward_fix): REF-<name><4 digits> code per customer
+--   ($10 off first order, one use); $10 store credit to the referrer when the friend's order is paid (trigger ppu_referral_reward).

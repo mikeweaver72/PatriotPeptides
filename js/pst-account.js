@@ -119,7 +119,9 @@ ${due.length ? due.map(d => `<div class="dueitem"><div><b>${esc(d.x.product_name
         : `<div class="empty">${P.icon("bell", 30)}<p>No reminders yet. Next time you check out, pick “Remind me to reorder” on any item.</p></div>`}`;
   }
   async function paneRewards(el) {
-    el.innerHTML = `<h2 class="serif" style="font-size:2rem">Researcher Rewards</h2><div class="tiles"><div class="tile"><small>Store credit</small><b data-credit>…</b></div><div class="tile"><small>Level</small><b data-tier>…</b></div></div><div data-tierinfo class="muted small"></div><p style="margin-top:16px"><a class="lnk" href="rewards.html">How rewards work →</a></p>`;
+    el.innerHTML = `<h2 class="serif" style="font-size:2rem">Researcher Rewards</h2><div class="tiles"><div class="tile"><small>Store credit</small><b data-credit>…</b></div><div class="tile"><small>Level</small><b data-tier>…</b></div></div><div data-tierinfo class="muted small"></div><p style="margin-top:16px"><a class="lnk" href="rewards.html">How rewards work →</a></p>
+<section class="refbox" data-ref><h3 class="serif">Refer a friend</h3><p class="muted small">Loading your code…</p></section>`;
+    referral(el.querySelector("[data-ref]"));
     P.creditBalance().then(v => $("[data-credit]").textContent = money(v)).catch(() => $("[data-credit]").textContent = "—");
     const { data, error } = await P.client().rpc("pst_my_loyalty_status");
     if (error || !data) { $("[data-tier]").textContent = "Bronze"; return; }
@@ -127,6 +129,17 @@ ${due.length ? due.map(d => `<div class="dueitem"><div><b>${esc(d.x.product_name
     $("[data-tier]").textContent = names[tier] || "Bronze";
     const q = Number(data.qualifying_total || 0), nx = Number(data.next_threshold || 0);
     $("[data-tierinfo]").innerHTML = `Qualifying purchases: <b style="color:var(--ink)">${money(q)}</b>${nx ? `<div class="tierbar"><i style="width:${Math.min(100, q / nx * 100)}%"></i></div>${money(data.amount_to_next)} to the next level` : "<br>Highest level reached."}`;
+  }
+  /* Dec 18 2026: refer a friend. Friend gets $10 off their first order with your code; you get $10 store credit once it's paid (ppu_my_referral). */
+  async function referral(box) {
+    const r = await P.client().rpc("ppu_my_referral");
+    if (r.error || !r.data) { box.innerHTML = `<h3 class="serif">Refer a friend</h3><p class="muted small">Couldn't load your referral code. Try again in a moment.</p>`; return; }
+    const d = r.data, link = `https://www.patriotpeptides-usa.com/?code=${encodeURIComponent(d.code)}`;
+    box.innerHTML = `<h3 class="serif">Refer a friend</h3><p>Give a friend <b>$10 off</b> their first order. When their order is paid, you get <b>$10 store credit</b>.</p>
+<div class="refcode"><b>${esc(d.code)}</b><button class="btn ghost sm" type="button" data-refcopy>Copy link</button>${navigator.share ? `<button class="btn primary sm" type="button" data-refshare>Share</button>` : ""}</div>
+<p class="muted small">Your link applies the code for them: ${esc(link)}</p>${Number(d.friends) ? `<p class="small">${Number(d.friends)} friend${Number(d.friends) === 1 ? "" : "s"} ordered · ${money(d.earned)} earned</p>` : ""}`;
+    box.querySelector("[data-refcopy]").onclick = () => navigator.clipboard?.writeText(link).then(() => P.toast("Link copied"), () => P.toast(link));
+    const sh = box.querySelector("[data-refshare]"); if (sh) sh.onclick = () => navigator.share({ title: "Patriot Peptides USA", text: `Here's $10 off your first order at Patriot Peptides USA with my code ${d.code}.`, url: link }).catch(() => {});
   }
   function paneProfile(el) {
     const v = k => esc(profile?.[k] || "");
