@@ -814,7 +814,10 @@ body:not([data-chrome="none"]):has(>main:first-child){padding-top:121px}
 .pctab button.linkish{background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
 
 /* Dec 18 2026: lab-tested badge on shop cards */
-.lcard .labok{display:inline-flex;align-items:center;gap:5px;margin:2px 0 8px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#7fd99a;border:1px solid rgba(127,217,154,.45);border-radius:999px;padding:4px 10px;min-height:28px;text-decoration:none;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcard .labok{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:2px 0 8px;font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1.3;text-align:center;color:#7fd99a;border:1px solid rgba(127,217,154,.45);border-radius:14px;padding:4px 10px;min-height:28px;text-decoration:none;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.lcard .labok svg{flex:none}
+/* the grid never grows past the screen because of a card's contents */
+.lgrid>*,.lcard{min-width:0}
 .lcard .labok:hover{background:rgba(127,217,154,.12)}
 [data-theme=light] .lcard .labok{color:#1f7a3d;border-color:rgba(31,122,61,.4)}
 /* Dec 18 2026: ratings on product pages */
