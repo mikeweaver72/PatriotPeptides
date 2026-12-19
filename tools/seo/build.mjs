@@ -26,7 +26,7 @@ const MARK = "<!-- ppu-seo-page -->";
 const NOINDEX = /^(pp-2-tz|pp-3-rt|pp-tesa|pp-pt-141|pp-ss-31|tirzepatide|retatrutide|semaglutide|cagrilintide|survodutide|tesamorelin|pt-141|ss-31|hcg|oxytocin)$/i;
 const hiddenP = p => NOINDEX.test(String(p?.display_name || "").trim()) || /^supply$/i.test(String(p?.category || "").trim());
 const AZ = "research-peptides-a-z.html";
-const MAIN = ["", "catalog.html", "research-library.html", "testing.html", "about.html", "faq.html", "shipping.html", "contact.html", "rewards.html", "bulk-request.html", "terms.html", "privacy.html"];
+const MAIN = ["", "catalog.html", "research-library.html", "testing.html", "about.html", "faq.html", "shipping.html", "contact.html", "rewards.html", "bulk-request.html", "wholesale-apply.html", "terms.html", "privacy.html"];
 
 const stripTags = s => String(s ?? "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

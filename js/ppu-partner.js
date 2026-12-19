@@ -37,7 +37,7 @@
     if (!user) return msg("lock", "Partner sign in", "Approved Patriot Peptides USA partners sign in here with the email Jeff has on file. We'll email you a sign-in code.", `<a class="btn primary" href="login.html?redirect=${encodeURIComponent("vendor.html" + location.search)}">Sign in</a>`);
     const r = await P.client().rpc("ppu_my_partner");
     me = r.data;
-    if (r.error || !me) return msg("lock", "Partners only", `This area is for approved Patriot Peptides USA partners. You're signed in as <b>${esc(user.email || "")}</b>. If Jeff invited you with a different email, sign out and sign in with that one.`, `<a class="btn ghost" href="index.html">Go to the shop</a> <a class="btn ghost" href="contact.html">Contact us</a>`);
+    if (r.error || !me) return msg("lock", "Partners only", `This area is for approved Patriot Peptides USA partners. You're signed in as <b>${esc(user.email || "")}</b>. If Jeff invited you with a different email, sign out and sign in with that one. Not a partner yet? <a href="wholesale-apply.html">Apply for a wholesale account</a>.`, `<a class="btn ghost" href="index.html">Go to the shop</a> <a class="btn ghost" href="contact.html">Contact us</a>`);
     if (me.status !== "active") return msg("lock", "Account paused", "Your partner account is paused right now. Reach out and we'll get it sorted.", `<a class="btn primary" href="contact.html">Contact us</a>`);
     document.title = `${me.tier_name} portal | Patriot Peptides USA`;
     await loadStats().catch(() => {});

@@ -6,6 +6,7 @@
   const P = window.PST, esc = P.esc, money = P.money;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const PORTAL = new URL("vendor.html", location.href).href; // same site the owner is on (staging links to staging)
+  let apps = []; // Dec 18 2026: wholesale applications (ppu_wholesale_applications)
   let host = null, tab = "people", tiers = [], people = [], prices = [], stats = {}, tierPick = 2, tierFilter = 0, q = ""; let shipFee = 25;
   const tierName = id => tiers.find(t => t.id === id)?.name || `Tier ${id}`;
   const db = () => P.client();
@@ -15,6 +16,7 @@
       db().from("ppu_partner_prices").select("*").order("sort").order("name")]);
     const err = t.error || p.error || s.error; if (err) throw err;
     tiers = t.data || []; people = p.data || []; prices = s.data || [];
+    apps = (await db().from("ppu_wholesale_applications").select("*").eq("status", "pending").order("created_at", { ascending: false }).then(r => r.data || [], () => []));
     const st = await db().rpc("ppu_partner_stats"); stats = Object.fromEntries((st.data || []).map(x => [x.partner_id, x]));
     // Dec 3 2026: flat shipping on every vendor order, set here (ppu_partner_settings.ship_fee)
     const sf = await db().from("ppu_partner_settings").select("ship_fee").eq("id", 1).maybeSingle(); shipFee = sf.data ? Number(sf.data.ship_fee) : 25;
@@ -47,10 +49,20 @@
   }
   const short = p => { const s = stats[p.id]; return !!s && p.status === "active" && p.user_id && (p.tier === 2 || p.tier === 3) && s.short_last && countsLast(p); };
   const statusOf = p => p.status === "paused" ? ["Paused", "warn"] : p.user_id ? ["Signed in", "ok"] : ["Invited", "pend"];
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-wdo]"); if (!b || !host || !host.contains(b)) return;
+    const row = b.closest("[data-wapp]"), approve = b.dataset.wdo !== "no", tier = approve ? Number(b.dataset.wdo) : 2;
+    if (!approve && !confirm("Decline this wholesale application?")) return;
+    b.disabled = true;
+    const r = await db().rpc("ppu_wholesale_decide", { p_id: row.dataset.wapp, p_approve: approve, p_tier: tier });
+    if (r.error) { P.toast(r.error.message); b.disabled = false; return; }
+    P.toast(approve ? `Approved as ${tier === 3 ? "Vendor" : "Runner"}` : "Declined"); await load(); draw();
+  });
   function drawPeople() {
     const list = people.filter(p => !tierFilter || p.tier === tierFilter);
     const shorts = people.filter(short), owed = people.filter(p => p.tier === 1).reduce((s, p) => s + Math.max(0, Number(stats[p.id]?.balance || 0)), 0);
     $("[data-pbody]", host).innerHTML = `<div class="pmtop"><p class="muted small" style="margin:0;flex:1">${people.length} partner${people.length === 1 ? "" : "s"}. Their tier sets what they see when they sign in at the vendor portal.</p><button class="btn primary sm" type="button" data-padd>+ Add partner</button></div>
+${apps.length ? `<section class="osheet" style="margin:10px 0"><h3 class="serif" style="margin:0 0 6px">Wholesale applications <span class="muted small">(${apps.length})</span></h3>${apps.map(a => `<div class="tmrow" style="display:block;padding:10px 0;border-top:1px solid var(--line)" data-wapp="${esc(a.id)}"><b>${esc(a.business_name)}</b> <span class="muted small">· ${esc(a.contact_name)} · ${esc(a.email)}${a.phone ? ` · ${esc(a.phone)}` : ""}${a.state ? ` · ${esc(a.state)}` : ""}</span><br><small class="muted">${esc([a.business_type, a.monthly_volume, a.interests].filter(Boolean).join(" · "))}${a.website ? ` · <a href="${esc(a.website)}" target="_blank" rel="noopener">site</a>` : ""}</small>${a.notes ? `<p class="small" style="margin:4px 0">${esc(a.notes)}</p>` : ""}<div class="hask" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn primary sm" type="button" data-wdo="2">Approve as Runner</button><button class="btn ghost sm" type="button" data-wdo="3">Approve as Vendor</button><button class="gtext" type="button" data-wdo="no">Decline</button></div></div>`).join("")}</section>` : ""}
 ${shorts.length ? `<p class="notice err small">${shorts.length} partner${shorts.length === 1 ? " was" : "s were"} short of the monthly minimum last month: ${shorts.map(p => esc(p.name || p.email)).join(", ")}. Nothing changes on its own; move them to another tier if you decide to.</p>` : ""}
 ${owed > 0 ? `<p class="notice small">You owe promoters ${money(owed)} in all. Open a promoter to record a payout.</p>` : ""}
 <div class="schips" role="tablist">${[[0, "All"], ...tiers.map(t => [t.id, t.name])].map(([id, n]) => `<button type="button" class="${tierFilter === id ? "on" : ""}" data-pfilter="${id}">${esc(n)} <small>${id ? people.filter(p => p.tier === id).length : people.length}</small></button>`).join("")}</div>
