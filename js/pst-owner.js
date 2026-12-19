@@ -409,15 +409,20 @@ ${isNew ? `<p class="muted small">New products start with 0 in stock. Add stock 
     clearTimeout(liveTimer);
     const box = $("[data-ilive]"); if (!box || box.closest("[hidden]")) return;
     const since = new Date(Date.now() - 5 * 60000).toISOString();
-    const { data, error } = await P.client().from("pst_web_events").select("session,path,product_key,device,app,at").gte("at", since).order("at", { ascending: false }).limit(1000);
+    const { data, error } = await P.client().from("pst_web_events").select("session,path,product_key,device,app,at,ref_host").gte("at", since).order("at", { ascending: false }).limit(1000);
     if (!error) {
-      const last = new Map(); (data || []).forEach(e => { if (!last.has(e.session)) last.set(e.session, e); });
-      const now = [...last.values()], n = now.length;
+      const last = new Map(), cnt = new Map(); (data || []).forEach(e => { cnt.set(e.session, (cnt.get(e.session) || 0) + 1); if (!last.has(e.session)) last.set(e.session, e); });
+      // Dec 19 2026 (Jeff): crawlers disguised as normal browsers show up as a burst of one-page "visitors" with no referrer,
+      // all on the same kind of device within about 90 seconds. 4+ of those together count as one crawler and are left out.
+      const single = [...last.values()].filter(e => cnt.get(e.session) === 1 && !e.ref_host && !e.app);
+      const crawl = new Set();
+      single.forEach(e => { const t = new Date(e.at).getTime(); const near = single.filter(x => x.device === e.device && Math.abs(new Date(x.at).getTime() - t) <= 90000); if (near.length >= 4) near.forEach(x => crawl.add(x.session)); });
+      const now = [...last.values()].filter(e => !crawl.has(e.session)), n = now.length;
       box.querySelector("[data-livenum]").textContent = n;
       box.classList.toggle("on", n > 0);
       const where = {}; now.forEach(e => { const k = e.product_key ? (names[e.product_key] || e.product_key) : String(e.path || "").replace(/^\//, "").replace(/\.html.*$/, "") || "home"; where[k] = (where[k] || 0) + 1; });
       const apps = now.filter(e => e.app).length;
-      box.querySelector("[data-livewhere]").textContent = n ? Object.entries(where).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => `${c} on ${k === "index" ? "home" : k}`).join(" · ") + (apps ? ` · ${apps} in the app` : "") : "Nobody right now";
+      box.querySelector("[data-livewhere]").textContent = n ? Object.entries(where).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => `${c} on ${k === "index" ? "home" : k}`).join(" · ") + (apps ? ` · ${apps} in the app` : "") + (crawl.size ? " · 1 crawler ignored" : "") : crawl.size ? "Nobody right now (1 crawler ignored)" : "Nobody right now";
     }
     liveWho(names);
     liveTimer = setTimeout(() => liveNow(names), 30000);
@@ -430,7 +435,11 @@ ${isNew ? `<p class="muted small">New products start with 0 in stock. Add stock 
     if (!list) { list = document.createElement("div"); list.setAttribute("data-livelist", ""); box.after(list); }
     const { data, error } = await P.client().rpc("ppu_live_visitors", { p_minutes: 5 });
     if (error) { list.innerHTML = ""; return; }
-    const rows = data || [];
+    let rows = data || [];
+    // Dec 19 2026: leave out the same crawler bursts the counter ignores (4+ one-page anonymous desktop visits within 90s, no referrer)
+    const lone = rows.filter(r => !r.signed_in && !r.known_from_device && !r.came_from && !r.app && Number(r.pages) === 1);
+    const bot = new Set(lone.filter(r => lone.filter(x => x.device === r.device && Math.abs(Number(x.seconds_ago) - Number(r.seconds_ago)) <= 90).length >= 4));
+    rows = rows.filter(r => !bot.has(r));
     if (!rows.length) { list.innerHTML = ""; return; }
     const page = r => r.current_product ? (names[r.current_product] || r.current_product) : (String(r.current_path || "").replace(/^\//, "").replace(/\.html.*$/, "") || "home").replace(/^index$/, "home");
     const ago = s => s < 60 ? "just now" : `${Math.round(s / 60)} min ago`;
