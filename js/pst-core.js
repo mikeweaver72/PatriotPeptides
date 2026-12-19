@@ -594,12 +594,14 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
   function codeBase(items) {
     const k = kitInfo(items);
     return round(items.reduce((s, i) => {
-      if (!i.p || onSale(i.p)) return s;
+      if (!i.p || onSale(i.p) || isWholesale(i.p)) return s;   // Dec 19 2026 (Jeff): wholesale kits are already discounted, no codes on top
       if (k.peptideAmount > 0 && kitEligible(i.p)) return s;
       if (k.bacAmount > 0 && isBac(i.p)) return s;
       return s + Number(i.t || 0);
     }, 0));
   }
+  // Dec 19 2026 (Jeff): wholesale kit dollars in the bag; no code, payment-method savings or subscription comes off these
+  const wholesaleSub = items => round(items.reduce((s, i) => s + (i.p && isWholesale(i.p) ? Number(i.t || 0) : 0), 0));
   function discountAmount(sub, d) {
     const base = Math.max(0, Number(sub || 0)); if (!d || base <= 0) return 0;
     const t = String(d.discount_type || "").toLowerCase(), pc = Math.max(0, d.percent_off || 0), am = Math.max(0, d.amount_off || 0);
@@ -759,7 +761,7 @@ ${orderId ? `<button class="btn ghost wide" type="button" data-sent="${esc(order
     const ship = sq.ship, express = sq.speed === "express";
     await kitCfg(true); // price the kit with Jeff's current settings
     const kit = kitInfo(priced), kitDisc = kit.amount;
-    const codeDisc = discountAmount(codeBase(priced), discount), payDisc = payDiscount(sub - kitDisc, payMethod, discount);
+    const codeDisc = discountAmount(codeBase(priced), discount), payDisc = payDiscount(sub - kitDisc - wholesaleSub(priced), payMethod, discount);
     const disc = round(codeDisc + payDisc + kitDisc);
     const total = round(sub + ship - disc);
     const short = priced.filter(i => i.q > qty(i.p)).map(i => `${i.p.display_name} ${i.p.strength || ""}`.trim() + `: ${qty(i.p)} ready now, ${i.q - qty(i.p)} on backorder`);

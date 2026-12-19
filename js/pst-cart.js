@@ -20,7 +20,7 @@
     const q = live.length ? P.shipQuote(live.map(r => r.product), profile?.shipping_state || profile?.state || "", sub, speed, !!discount?.free_shipping) : { ship: 0 }, ship = q.ship;
     const items = live.map(r => ({ p: r.product, q: r.quantity, t: P.unitPrice(r.product) * r.quantity }));
     const kit = P.kitInfo(items), kd = kit.amount;
-    const pm = methods.find(m => m.label === pay), pd = P.payDiscount(sub - kd, pm, discount);
+    const pm = methods.find(m => m.label === pay), pd = P.payDiscount(sub - kd - items.reduce((s, i) => s + (P.isWholesale(i.p) ? i.t : 0), 0), pm, discount); // Dec 19 2026: no payment savings on wholesale kits
     // Dec 17 2026: a code only comes off items that aren't already discounted (sale price or kit savings)
     const disc = P.discountAmount(P.codeBase(items), discount), total = Math.max(0, round(sub + ship - kd - disc - pd));
     const cr = applyCredit ? Math.min(credit, total) : 0;
@@ -227,7 +227,7 @@ ${r.backorder?.length ? `<p class="holdnote">${P.icon("box", 15)} ${r.backorder.
     if (!e.target.matches("[data-codeform]")) return; e.preventDefault();
     const stat = $("[data-codestat]"), b = e.target.querySelector("button"); b.disabled = true; stat.textContent = "Checking…"; stat.className = "status";
     try { discount = await P.validateDiscount(e.target.code.value); ss.set("ppu_discount", discount); redrawSide();
-      if (!discount.free_shipping && totals().disc <= 0) P.toast("Your bag already has kit savings or sale prices. Codes only come off items that aren't already discounted."); }
+      if (!discount.free_shipping && totals().disc <= 0) P.toast("Your bag already has kit savings, sale prices or wholesale kits. Codes only come off items that aren't already discounted."); }
     catch (err) { stat.textContent = err.message || "That code isn't valid."; stat.className = "status bad"; b.disabled = false; }
   });
   document.addEventListener("DOMContentLoaded", () => { if (document.body.dataset.page === "cart") load(); });
