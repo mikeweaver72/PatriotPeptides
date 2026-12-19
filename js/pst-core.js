@@ -190,7 +190,7 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
   const vialLiquid = p => (LIQUID.find(([re]) => re.test(String(p.display_name || ""))) || [])[1] || "";
   // v112 (Jeff, Nov 19 2026): liquids (BAC water and anything sold by the ml, or a Supply item) show clear water, not the powder cake
   const vialWater = p => /\d\s*ml\b/i.test(String(p.strength || "")) || /^supply$/i.test(String(p.category || "")) || /bac[\s-]*w|water/i.test(String(p.display_name || ""));
-  const vialSig = p => ["ppu4", p.product_key, vialName(p), vialStrength(p), vialHex(p), vialLiquid(p), vialWater(p) ? "water" : ""].join("|");
+  const vialSig = p => ["ppu5", p.product_key, vialName(p), vialStrength(p), vialHex(p), vialLiquid(p), vialWater(p) ? "water" : ""].join("|");
   const vialCache = new Map(); let vialAssets = null; const vialByKey = new Map();
   const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
   function vialAssetsP() {
@@ -202,8 +202,8 @@ if (location.protocol === "http:" && /(^|\.)patriotpeptides-usa\.com$/i.test(loc
     const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
     const out = mk(), g = out.getContext("2d"); g.drawImage(base, 0, 0, W, H);
     const X = v => v * S, NAVY = "#12266E", RED = "#B22234";
-    // Patriot: blue cap like his bottles (tint the white cap, keeping the photo's shading)
-    { const capC = mk(), cc = capC.getContext("2d"); cc.drawImage(base, 0, 0, W, H); cc.globalCompositeOperation = "multiply"; cc.fillStyle = "#1D3FA6"; cc.fillRect(0, 0, W, X(118));
+    // Patriot (Dec 19 2026): vial-base.webp itself now carries the navy cap and red crimp band Jeff asked for, so no tint here
+    if (false) { const capC = mk(), cc = capC.getContext("2d"); cc.drawImage(base, 0, 0, W, H); cc.globalCompositeOperation = "multiply"; cc.fillStyle = "#1D3FA6"; cc.fillRect(0, 0, W, X(118));
       cc.globalCompositeOperation = "destination-in"; cc.drawImage(base, 0, 0, W, H);
       g.save(); g.beginPath(); g.rect(0, 0, W, X(118)); g.clip(); g.globalAlpha = .9; g.drawImage(capC, 0, 0); g.restore(); }
     // powder below the label: tint the glass bottom, keeping the photo's light and shadow
