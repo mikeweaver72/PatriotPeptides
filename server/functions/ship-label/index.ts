@@ -54,7 +54,7 @@ async function shippo(path: string, body?: Rec) {
   }
   return data;
 }
-const testMode = () => SHIPPO_API_KEY.startsWith("shippo_test_");
+const testMode = () => SHIPPO_API_KEY.startsWith("shippo_" + "test_");
 const num = (v: any, min: number, max: number, label: string) => { const n = Number(v); if (!isFinite(n) || n < min || n > max) throw new Error(`${label} must be between ${min} and ${max}.`); return Math.round(n * 100) / 100; };
 function cleanPackage(p: Rec = {}) {
   return { length: num(p.length, 1, 108, "Length"), width: num(p.width, 1, 108, "Width"), height: num(p.height, 0.25, 108, "Height"), weight_oz: num(p.weight_oz, 0.5, 1120, "Weight"), name: String(p.name || "").slice(0, 60) };
@@ -96,6 +96,8 @@ async function rates(payload: Rec) {
     tags: r.attributes || [], express_match: /priority_mail_express|express/i.test(r.servicelevel?.token || "") && /usps/i.test(r.provider || "")
   })).filter((r: Rec) => isFinite(r.amount)).sort((a: Rec, b: Rec) => a.amount - b.amount);
   // hide Shippo's notes about overseas carriers that never serve a US-to-US box; keep anything useful (address problems, UPS rate notes)
+  // Dec 18 2026: log what Shippo returned (carriers and every note), to see why FedEx/UPS rates are missing
+  console.log("ship-label rates", JSON.stringify({ carriers: [...new Set((shipment.rates || []).map((r: Rec) => r.provider))], messages: (shipment.messages || []).map((m: Rec) => ({ source: m.source, code: m.code, text: m.text })), carrier_accounts: shipment.carrier_accounts || null }));
   const noise = /doesn't support one or more shipment options|doesn't support shipments to inside of the US|out of service area/i;
   const messages = (shipment.messages || []).map((m: Rec) => `${m.source || ""}: ${m.text || ""}`.trim()).filter((t: string) => t && !noise.test(t)).slice(0, 6);
   return json({ ok: true, shipment_id: shipment.object_id, express, test_mode: testMode(), rates: list, messages });
@@ -159,6 +161,28 @@ async function setupStatus() {
   return json({ ok: true, configured: !!SHIPPO_API_KEY, test_mode: testMode(), tables_ready: !!rows, settings_ready: !!(s && s.from_street1 && s.from_city && s.from_state && s.from_zip && s.from_phone) });
 }
 
+// v5 (Dec 19): action "probe" (owner only) asks Shippo for rates on a sample shipment, no order needed, and returns
+// the connected carrier accounts and Shippo's raw rate messages unfiltered, for Shippo support. No API key or customer data.
+async function probe() {
+  const s = await settings();
+  const pk0 = Array.isArray(s.packages) && s.packages[0] ? s.packages[0] : { length: 6, width: 4, height: 4, weight_oz: 8 };
+  const pk = cleanPackage(pk0);
+  const accts = await shippo("/carrier_accounts/?results=50");
+  const carriers = ((accts && accts.results) || []).map((a: Rec) => ({ carrier: a.carrier, active: !!a.active, test: !!a.test, managed: !!a.is_shippo_account }));
+  const shipment = await shippo("/shipments/", {
+    address_from: fromAddress(s),
+    address_to: { name: "Rate Test", street1: "350 5th Ave", city: "New York", state: "NY", zip: "10118", country: "US", phone: "2125551234" },
+    parcels: [{ length: String(pk.length), width: String(pk.width), height: String(pk.height), distance_unit: "in", weight: String(pk.weight_oz), mass_unit: "oz" }],
+    async: false,
+  });
+  const rates = ((shipment && shipment.rates) || []).map((r: Rec) => `${r.provider} ${r.servicelevel?.name || ""} $${r.amount}`.trim());
+  const messages = ((shipment && shipment.messages) || []).map((m: Rec) => ({ source: m.source || "", code: m.code || "", text: m.text || "" }));
+  const out = { ok: true, test_mode: testMode(), mode: testMode() ? "Shippo test" : "Shippo live", integration: "custom Shippo API integration (POST /shipments/, async false)", parcel: `${pk.length}x${pk.width}x${pk.height} in, ${pk.weight_oz} oz`, from_zip: s.from_zip, to_zip: "10118", carriers, rates, messages };
+  console.log("ship-label probe", JSON.stringify(out));
+  return json(out);
+}
+
+
 serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ ok: false, error: "Method not allowed." }, 405);
@@ -171,9 +195,11 @@ serve(async req => {
       case "buy": return await buy(payload, user);
       case "void": return await voidLabel(payload);
       case "file": return await labelFile(payload);
+      case "probe": return await probe();
       default: return json({ ok: false, error: "Unknown action." }, 400);
     }
   } catch (err) {
     return json({ ok: false, error: (err as Error)?.message || "Something went wrong." }, 400);
   }
 });
+

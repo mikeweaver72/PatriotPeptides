@@ -154,10 +154,11 @@ ${mine.length ? `<details class="myacc" data-myacc><summary><span class="myacc-t
     const reqCat = P.params.get("category") || "", cat0 = ["Blend", "Stack", "Multi-Peptide Product"].includes(reqCat) ? "blend" : reqCat === "Supply" ? "supply" : /^wholesale$/i.test(reqCat) ? "wholesale" : "";
     if (P.params.get("search")) P.track("search", { term: P.params.get("search").slice(0, 80) });
     const state = { f: (P.params.get("focus") || "").toLowerCase(), c: cat0, s: P.params.get("search") || "", only: P.params.get("stock") === "1", sort: P.params.get("sort") || "name" }; // v38: A–Z by default (5-Amino first)
-    const sortSel = $("#csort"); if (sortSel) { sortSel.value = state.sort; sortSel.addEventListener("change", () => { state.sort = sortSel.value; draw(); }); }
+    const sortSel = $("#csort"); if (sortSel) { sortSel.value = state.sort; sortSel.addEventListener("change", async () => { state.sort = sortSel.value; if (state.sort === "best") await loadBest(); draw(); }); }
     if (!P.FOCUS[state.f]) state.f = "";
     q.value = state.s; only.checked = state.only;
-    let all = [];
+    let all = [], bestRank = null;
+    const loadBest = async () => { if (bestRank) return; try { const { data } = await P.client().rpc("ppu_best_sellers", { p_limit: 8 }); bestRank = new Map((data || []).map(r => [r.display_name, r.rank])); } catch { bestRank = new Map(); } };
     const TABS = [["", "", "All"], ["f", "performance", "Performance"], ["f", "recovery", "Recovery"], ["f", "longevity", "Longevity"], ["c", "blend", "Blends"], ["c", "supply", "Supplies"], ["c", "wholesale", "Wholesale"]];
     function drawTabs() { tabs.innerHTML = TABS.map(([k, v, t]) => `<button class="tab" type="button" data-k="${k}" data-v="${v}" aria-pressed="${k ? state[k] === v : !state.f && !state.c}">${t}</button>`).join(""); }
     function syncUrl() { const u = new URLSearchParams(); if (state.s) u.set("search", state.s); if (state.f) u.set("focus", state.f); if (state.c === "blend") u.set("category", "Multi-Peptide Product"); if (state.c === "supply") u.set("category", "Supply"); if (state.c === "wholesale") u.set("category", "Wholesale"); if (state.only) u.set("stock", "1"); if (state.sort && state.sort !== "name") u.set("sort", state.sort); history.replaceState(null, "", "catalog.html" + (u.toString() ? "?" + u : "")); }
@@ -173,6 +174,8 @@ ${mine.length ? `<details class="myacc" data-myacc><summary><span class="myacc-t
       const newest = g => Math.max(...g.map(x => new Date(x.created_at || 0).getTime())), best = g => g.some(x => x.hot_peptide || x.featured);
       const by = { price: (a, b) => P.gMin(a) - P.gMin(b), pricedesc: (a, b) => P.gMin(b) - P.gMin(a), name: (a, b) => P.cmpProduct(a[0], b[0]), new: (a, b) => newest(b) - newest(a), best: (a, b) => (best(b) - best(a)) || (P.gIn(b) - P.gIn(a)) || P.cmpProduct(a[0], b[0]) }[state.sort];
       if (by) gs = [...gs].sort((a, b) => (state.sort === "name" || state.sort === "new" ? 0 : P.gIn(b) - P.gIn(a)) || by(a, b));
+      // Jeff, Dec 19 2026: Best sellers shows only the top 8 products by units sold, in sales order
+      if (state.sort === "best" && bestRank && bestRank.size) gs = gs.filter(g => bestRank.has(g[0].display_name)).sort((a, b) => bestRank.get(a[0].display_name) - bestRank.get(b[0].display_name)).slice(0, 8);
       head.textContent = s ? `“${state.s.trim()}”` : state.f ? P.FOCUS[state.f] : state.sort === "new" ? "New arrivals" : state.sort === "best" ? "Best sellers" : state.c === "blend" ? "Research blends" : state.c === "supply" ? "Supplies" : state.only ? "Available now" : "The Collection";
       cnt.textContent = `${gs.length} ${gs.length === 1 ? "product" : "products"}`;
       grid.innerHTML = gs.map(g => card(g)).join("") || `<div class="empty" style="grid-column:1/-1">${P.icon("search", 28)}<p>Nothing matches that. <button class="linkish" type="button" data-clear>Clear filters</button></p></div>`;
@@ -185,7 +188,7 @@ ${mine.length ? `<details class="myacc" data-myacc><summary><span class="myacc-t
     grid.addEventListener("click", e => { if (e.target.closest("[data-clear]")) { Object.assign(state, { f: "", c: "", s: "", only: false }); q.value = ""; only.checked = false; drawTabs(); draw(); } });
     if (state.sort === "new") head.dataset.alt = "New arrivals"; if (state.sort === "best") head.dataset.alt = "Best sellers";
     drawTabs();
-    try { all = await P.products(); draw(); } catch (err) { grid.innerHTML = `<p class="empty" style="grid-column:1/-1">Couldn't load the collection. ${esc(err.message || "")}</p>`; }
+    try { [all] = await Promise.all([P.products(), state.sort === "best" ? loadBest() : null]); draw(); } catch (err) { grid.innerHTML = `<p class="empty" style="grid-column:1/-1">Couldn't load the collection. ${esc(err.message || "")}</p>`; }
   }
 
   /* ---------------- PRODUCT ---------------- */

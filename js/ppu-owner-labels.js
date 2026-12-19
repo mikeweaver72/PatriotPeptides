@@ -94,11 +94,23 @@ img{display:block;width:${w}in;height:${h}in;page-break-after:always;break-after
 <p class="kick" style="margin:16px 0 6px">Your boxes</p><p class="muted small" style="margin:0 0 8px">Size in inches, packed weight in ounces. These show up as one-tap choices when you buy a label.</p>
 <div data-pks>${pk.map(pkRow).join("")}</div><button class="btn ghost sm" type="button" data-pkadd>+ Add a box</button>
 <label style="margin-top:14px">Label size<select name="label_format">${[["PDF_4x6", "4×6 (thermal label printer)"], ["PDF", "8.5×11 (regular printer)"]].map(([v, t]) => `<option value="${v}"${(s.label_format || "PDF_4x6") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
-<p class="status" data-lbss role="status"></p><button class="btn primary wide" type="submit">Save settings</button></form>`, { label: "Shipping label settings" });
+<p class="status" data-lbss role="status"></p><button class="btn primary wide" type="submit">Save settings</button>
+<button class="btn ghost wide" type="button" data-lbprobe style="margin-top:10px">Test carrier rates (for Shippo support)</button><div data-lbprobeout></div></form>`, { label: "Shipping label settings" });
     w.classList.add("full");
     const f = w.querySelector("form"), list = f.querySelector("[data-pks]");
     f.querySelector("[data-pkadd]").addEventListener("click", () => { list.insertAdjacentHTML("beforeend", pkRow({}, list.children.length)); });
     list.addEventListener("click", e => { if (e.target.closest("[data-pkrm]")) e.target.closest("[data-pk]").remove(); });
+    // Dec 19 2026: sample rate check (no order needed) that shows Shippo's raw notes, to send to Shippo support
+    f.querySelector("[data-lbprobe]").addEventListener("click", async e => {
+      const b = e.currentTarget, out = f.querySelector("[data-lbprobeout]"); b.disabled = true; b.textContent = "Asking Shippo…";
+      try {
+        const j = await call("probe");
+        const txt = [`Integration: ${j.integration}`, `Mode: ${j.mode}`, `Sample shipment: from ZIP ${j.from_zip} to ZIP ${j.to_zip}, parcel ${j.parcel}`, "", "Carrier accounts:", ...(j.carriers || []).map(c => `- ${c.carrier}: ${c.active ? "active" : "inactive"}${c.test ? ", test" : ""}${c.managed ? ", Shippo-managed" : ", own account"}`), "", `Rates returned (${(j.rates || []).length}):`, ...(j.rates || []).map(r => `- ${r}`), "", "Messages:", ...((j.messages || []).length ? j.messages.map(m => `- ${m.source}${m.code ? " [" + m.code + "]" : ""}: ${m.text}`) : ["- none"])].join("\n");
+        out.innerHTML = `<p class="small muted" style="margin:10px 0 6px">Copy this into your reply to Shippo. It has no API key or customer details.</p><textarea readonly rows="14" style="width:100%;font-size:12px">${esc(txt)}</textarea><button class="btn ghost wide" type="button" data-lbcopy>Copy</button>`;
+        out.querySelector("[data-lbcopy]").onclick = () => navigator.clipboard?.writeText(txt).then(() => P.toast("Copied"));
+      } catch (er) { out.innerHTML = `<p class="notice err">${esc(er.message)}</p>`; }
+      b.disabled = false; b.textContent = "Test carrier rates (for Shippo support)";
+    });
     f.addEventListener("submit", async e => {
       e.preventDefault(); const b = f.querySelector("[type=submit]"), out = f.querySelector("[data-lbss]");
       const packages = $$("[data-pk]", f).map(r => ({ name: r.querySelector("[name=pn]").value.trim(), length: Number(r.querySelector("[name=pl]").value), width: Number(r.querySelector("[name=pw]").value), height: Number(r.querySelector("[name=ph]").value), weight_oz: Number(r.querySelector("[name=po]").value) }))

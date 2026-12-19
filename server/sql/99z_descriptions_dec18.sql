@@ -46,3 +46,4 @@ from (select distinct on (display_name) display_name, research_summary from prod
       where research_summary ~* ' (is|are) (a|an) ' order by display_name, length(research_summary) desc) s
 where p.display_name = s.display_name and p.display_name in ('PP-EPTLN','PP-SMX')
   and (p.research_summary is null or p.research_summary !~* ' (is|are) (a|an) ');
+-- Dec 19: ppu_best_sellers(p_limit) added (migration ppu_best_sellers); ship-label v10 adds action probe.
