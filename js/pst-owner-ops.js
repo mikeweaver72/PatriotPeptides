@@ -878,7 +878,7 @@ ${r.requirements ? `<p class="small"><b>Requirements:</b> ${esc(r.requirements)}
   async function coaPane(el) {
     el.innerHTML = `<p class="muted small">Loading…</p>`;
     const [{ data, error }, cat] = await Promise.all([P.client().from("coa_records").select("*").order("peptide_name", { ascending: true }).order("strength", { ascending: true }).order("lot_number", { ascending: true }),
-      P.client().from("product_catalog").select("product_key,display_name,sort_name,strength").order("sort_name")]);
+      P.client().from("product_catalog").select("product_key,display_name,sort_name,strength,coa_url,coa_label,is_active").order("sort_name")]);
     if (error) { el.innerHTML = `<p class="notice err">${esc(error.message)}</p>`; return; }
     // Pick the product the report belongs to; it then shows on that product (and its 10-vial kit) on the site
     const prods = (cat.data || []).filter(p => !/vial kit/i.test(p.strength || "")), plab = p => `${p.display_name || p.product_key} ${p.strength || ""}`.trim();
@@ -888,7 +888,13 @@ ${r.requirements ? `<p class="small"><b>Requirements:</b> ${esc(r.requirements)}
 <label>Lot number<input name="lot" required placeholder="JPS20260905" autocapitalize="characters"></label>
 <label>PDF (under 10 MB)<input name="pdf" type="file" accept="application/pdf,.pdf" required></label>
 <p class="status" data-coas></p><button class="btn primary wide" type="submit">Upload and publish</button></form>
-<h3 class="kick" style="margin-top:18px">Published (${(data || []).length})</h3>
+${(() => { // Reports added another way (Gold Standard, emailed PDFs, older files), one row per report with the sizes it covers
+      const up = new Set((data || []).map(r => r.product_key)), g = new Map();
+      for (const p of cat.data || []) { const u = String(p.coa_url || "").trim(); if (!u || /pending/i.test(u) || up.has(p.product_key) || /vial kit/i.test(p.strength || "")) continue; const k = u + "|" + (p.coa_label || ""); if (!g.has(k)) g.set(k, { u, l: p.coa_label || "", ps: [] }); g.get(k).ps.push(p); }
+      const rows = [...g.values()].sort((a, b) => String(a.ps[0].display_name).localeCompare(String(b.ps[0].display_name)));
+      return rows.length ? `<h3 class="kick" style="margin-top:18px">Other reports on the site (${rows.length})</h3><div class="clist">${rows.map(x => `<div class="coarow"><div><b>${esc(x.ps[0].display_name)} ${esc(x.ps.map(p => p.strength).join(", "))}</b><small class="muted">${esc(x.l || "Lab report")}${x.ps.some(p => !p.is_active) ? " · some sizes hidden" : ""}</small></div><div class="coaacts"><a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(/^https?:/.test(x.u) ? x.u : "/" + x.u.replace(/^\//, ""))}">View</a></div></div>`).join("")}</div>` : "";
+    })()}
+<h3 class="kick" style="margin-top:18px">Uploaded here (${(data || []).length})</h3>
 <div class="clist">${(data || []).map(r => `<div class="coarow"><div><b>${esc(r.product_key && byKey[r.product_key] ? plab(byKey[r.product_key]) : `${r.peptide_name} · ${r.strength}`)}</b><small class="muted">Lot ${esc(r.lot_number)}${r.product_key ? " · on the product page" : " · not linked to a product"}</small></div><div class="coaacts"><a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(P.client().storage.from("coa-pdfs").getPublicUrl(r.storage_path).data.publicUrl)}">View</a><button class="btn ghost sm" type="button" data-coaq="${esc(coaLink(r.lot_number, r.peptide_name, r.strength))}">QR link</button><button class="btn ghost sm" type="button" data-coax="${esc(r.id)}" data-coap="${esc(r.storage_path)}" data-coal="${esc(r.lot_number)}">Remove</button></div></div>`).join("") || `<p class="muted small">No certificates uploaded yet.</p>`}</div>`;
     const f = el.querySelector("[data-coaf]");
     f.addEventListener("submit", async e => { e.preventDefault(); const st = f.querySelector("[data-coas]"), b = f.querySelector("[type=submit]");
